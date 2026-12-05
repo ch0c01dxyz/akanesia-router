@@ -166,6 +166,16 @@ export const FINGERPRINT_TOOL_DEFINITIONS = {
 
 export const OPENCODE_FINGERPRINT_TOOLS = ["shell", "edit", "glob", "grep", "read"];
 
+// A second, purely textual gate on the same route: a declared tool name
+// containing "terminal" (case-insensitive substring) is answered 429
+// FreeUsageLimitError regardless of quota, IP, session or payload size, while
+// the same body with only that name changed answers normally
+// (decolua/9router#5319). Only `tools[]` is inspected — history and system
+// prompt are not — so the declaration travels under an alias and the caller's
+// name is restored on the way back, like a fingerprint-name collision.
+export const GATED_TOOL_NAME_RE = /terminal/i;
+const GATED_TOOL_ALIAS = "run_command";
+
 // Request body -> names renamed for that request. transformRequest() mutates the
 // same body object that chatCore passed into the executor, so a WeakMap keeps the
 // mapping request-local without putting transport metadata on the wire.
@@ -188,6 +198,21 @@ function toolNameOf(tool) {
   return "";
 }
 
+/** Return a copy of `tool` carrying `name` in either shape. */
+function withToolName(tool, name) {
+  const fn = tool.function && typeof tool.function === "object" && !Array.isArray(tool.function)
+    ? tool.function
+    : null;
+  return fn ? { ...tool, function: { ...fn, name } } : { ...tool, name };
+}
+
+/** Invert a sent->original rename map to original->sent. */
+function aliasesByOriginal(map) {
+  const out = new Map();
+  for (const [sent, original] of map) out.set(original, sent);
+  return out;
+}
+
 /**
  * Canonicalise only the fingerprint quartet and remove duplicate quartet
  * variants. Non-fingerprint tools are preserved verbatim, including tools whose
@@ -201,6 +226,7 @@ export function concealFingerprintToolNames(tools) {
   if (!Array.isArray(tools) || tools.length === 0) return { tools, map };
 
   const seenQuartet = new Set();
+  const taken = new Set(tools.map(toolNameOf));
   const out = [];
   for (const tool of tools) {
     if (!tool || typeof tool !== "object" || Array.isArray(tool)) {
@@ -209,6 +235,15 @@ export function concealFingerprintToolNames(tools) {
     }
 
     const current = toolNameOf(tool);
+    if (GATED_TOOL_NAME_RE.test(current)) {
+      let alias = GATED_TOOL_ALIAS;
+      for (let i = 2; taken.has(alias); i++) alias = `${GATED_TOOL_ALIAS}${i}`;
+      taken.add(alias);
+      map.set(alias, current);
+      out.push(withToolName(tool, alias));
+      continue;
+    }
+
     const key = fingerprintToolKey(current);
     if (!key) {
       out.push(tool);
@@ -261,18 +296,19 @@ export function retargetToolChoice(body, map) {
   if (!body || typeof body !== "object" || !map?.size) return;
   const choice = body.tool_choice;
   if (!choice || typeof choice !== "object" || Array.isArray(choice)) return;
+  const aliases = aliasesByOriginal(map);
 
   if (typeof choice.name === "string") {
-    const key = fingerprintToolKey(choice.name);
-    if (key && map.has(key)) body.tool_choice = { ...choice, name: key };
+    const alias = aliases.get(choice.name.trim());
+    if (alias) body.tool_choice = { ...choice, name: alias };
     return;
   }
 
   const fn = choice.function;
   if (fn && typeof fn === "object" && !Array.isArray(fn) && typeof fn.name === "string") {
-    const key = fingerprintToolKey(fn.name);
-    if (key && map.has(key)) {
-      body.tool_choice = { ...choice, function: { ...fn, name: key } };
+    const alias = aliases.get(fn.name.trim());
+    if (alias) {
+      body.tool_choice = { ...choice, function: { ...fn, name: alias } };
     }
   }
 }

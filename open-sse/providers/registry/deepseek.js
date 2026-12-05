@@ -64,6 +64,8 @@ export default {
     { id: "deepseek-v4-flash-vision-exp", name: "DeepSeek V4 Flash Vision (Exp)" },
     { id: "deepseek-chat", name: "DeepSeek V3.2 Chat" },
     { id: "deepseek-reasoner", name: "DeepSeek V3.2 Reasoner" },
+    { id: "deepseek-flash", name: "DeepSeek Flash" },
+
   ],
   features: {
     usage: true,

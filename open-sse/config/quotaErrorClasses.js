@@ -24,6 +24,15 @@ export const ERROR_CLASSES = {
   UNKNOWN: "unknown",              // status tak dikenal — netral, tidak dihitung
 };
 
+// Alasan aturan operator (settings.providerErrorRules) → kelas dashboard.
+// model_capacity tidak punya kelas sendiri: overload paling dekat (hitung counter).
+const OPERATOR_REASON_TO_CLASS = {
+  quota_exhausted: ERROR_CLASSES.QUOTA_EXHAUSTED,
+  rate_limit_exceeded: ERROR_CLASSES.RATE_LIMITED,
+  auth_error: ERROR_CLASSES.AUTH_ERROR,
+  model_capacity: ERROR_CLASSES.OVERLOADED,
+};
+
 // Default setting terkait kuota (mirror DEFAULT_SETTINGS di settingsRepo;
 // dipakai bila getSettings() belum punya nilainya).
 export const QUOTA_DEFAULTS = {
@@ -116,19 +125,27 @@ function ruleMatches(rule, statusCode, lowerText) {
   return true;
 }
 
+import { matchOperatorProviderErrorRule } from "./providerErrorRules.js";
+
 /**
  * Klasifikasikan error upstream menjadi kelas error kuota.
  * Pure function — tanpa side effect, tanpa I/O.
  * @param {number|string} status - kode status HTTP upstream
  * @param {string} errorText - body/pesan error upstream
+ * @param {object} [opts] - { provider, operatorRules } (settings.providerErrorRules)
  * @returns {string} salah satu nilai ERROR_CLASSES
  */
-export function classifyQuotaError(status, errorText) {
+export function classifyQuotaError(status, errorText, opts = {}) {
   const statusCode = Number(status);
   const lowerText = String(errorText ?? "").toLowerCase();
 
   // 499 (client closed request) selalu diabaikan — dievaluasi pertama, tanpa kecuali.
   if (statusCode === 499) return ERROR_CLASSES.IGNORED;
+
+  // Aturan error operator (settings.providerErrorRules): menang atas aturan
+  // generik — operator sudah opt-in dengan mendeklarasikannya.
+  const opMatch = matchOperatorProviderErrorRule(opts.provider, statusCode, errorText, opts.operatorRules);
+  if (opMatch) return OPERATOR_REASON_TO_CLASS[opMatch.reason] || ERROR_CLASSES.QUOTA_EXHAUSTED;
 
   // Nuansa OpenRouter limit_source: sinyal paling presisi, didahulukan
   // sebelum aturan generik.

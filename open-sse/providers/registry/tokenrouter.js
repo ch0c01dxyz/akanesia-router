@@ -49,6 +49,8 @@ export default {
     { id: "z-ai/glm-5.2", name: "Glm 5.2" },
     { id: "z-ai/glm-5-turbo", name: "Glm 5 Turbo" },
     { id: "x-ai/grok-4.5", name: "Grok 4.5" },
+    { id: "minimax-3", name: "MiniMax 3" },
+
   ],
   serviceKinds: ["llm", "embedding", "image"],
   embeddingConfig: {

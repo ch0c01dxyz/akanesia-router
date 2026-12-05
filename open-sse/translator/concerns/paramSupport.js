@@ -30,6 +30,23 @@ const STRIP_RULES = [
   { provider: "groq", dropMessageFields: ["reasoning_content", "reasoning", "reasoning_details"] },
   { provider: "mistral", dropMessageFields: ["reasoning_content", "reasoning", "reasoning_details"] },
   { provider: "cerebras", dropMessageFields: ["reasoning_content", "reasoning", "reasoning_details"] },
+  // NVIDIA NIM treats `reasoning` and `reasoning_content` as aliases for one
+  // field; sending both makes its deserializer report a duplicate field. Keep
+  // the OpenAI canonical spelling on assistant history.
+  // Also strip unsupported client metadata, Anthropic beta, thinking budget, and OpenAI extra params.
+  {
+    provider: "nvidia",
+    drop: [
+      "client_metadata",
+      "prompt_cache_key",
+      "service_tier",
+      "anthropic_beta",
+      "thinking_budget",
+      "user_id",
+      "custom_field",
+    ],
+    renameMessageFields: { reasoning: "reasoning_content" },
+  },
   // OpenCode Go's relay rejects `response_format` for its deepseek family with HTTP
   // 400 — both json_schema and json_object — while glm / kimi / mimo / minimax /
   // qwen / grok / gpt on the same relay accept it. Measured 2026-10-13.
@@ -58,10 +75,19 @@ export function stripUnsupportedParams(provider, model, body) {
       if (body[key] !== undefined) delete body[key];
     }
     // Per-message field drop (assistant turns only — that is where clients replay reasoning).
-    if (Array.isArray(rule.dropMessageFields) && Array.isArray(body.messages)) {
+    // Rename first (keeps an explicit target value if the client already sent one).
+    if ((rule.renameMessageFields || rule.dropMessageFields) && Array.isArray(body.messages)) {
       for (const msg of body.messages) {
         if (!msg || msg.role !== "assistant") continue;
-        for (const key of rule.dropMessageFields) {
+        for (const [from, to] of Object.entries(rule.renameMessageFields || {})) {
+          if (msg[from] === undefined) continue;
+          const existing = msg[to];
+          if (existing === undefined || existing === null || (typeof existing === "string" && !existing.trim())) {
+            msg[to] = msg[from];
+          }
+          delete msg[from];
+        }
+        for (const key of rule.dropMessageFields || []) {
           if (msg[key] !== undefined) delete msg[key];
         }
       }

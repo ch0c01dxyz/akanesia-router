@@ -43,9 +43,11 @@ function firstBlock(body) {
 }
 
 describe("prepareClaudeRequest — pass-back thinking DeepSeek opencode-go", () => {
-  it("inject placeholder thinking tanpa signature pada turn tool_use yang belum punya", () => {
+  it.each(["enabled", "adaptive"])("inject placeholder thinking tanpa signature pada turn tool_use yang belum punya (thinking %s)", (type) => {
+    const body = makeBody("opencode-go/deepseek-v4.1-flash");
+    body.thinking = type === "adaptive" ? { type } : body.thinking;
     const out = prepareClaudeRequest(
-      makeBody("opencode-go/deepseek-v4-pro(max)"),
+      body,
       "opencode-go",
     );
 
@@ -53,6 +55,13 @@ describe("prepareClaudeRequest — pass-back thinking DeepSeek opencode-go", () 
     expect(block.type).toBe("thinking");
     expect(block.signature).toBeUndefined();
     expect(out.messages[0].content).toHaveLength(2); // placeholder + tool_use
+  });
+
+  it("tidak inject placeholder thinking saat thinking disabled", () => {
+    const body = makeBody("opencode-go/deepseek-v4.1-flash");
+    body.thinking = { type: "disabled" };
+    const out = prepareClaudeRequest(body, "opencode-go");
+    expect(firstBlock(out).type).toBe("tool_use");
   });
 
   it("mempertahankan thinking block yang ada apa adanya (tanpa re-sign, tanpa duplikat)", () => {

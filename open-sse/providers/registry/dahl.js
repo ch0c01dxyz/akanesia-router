@@ -29,6 +29,8 @@ export default {
     { id: "zai-org/GLM-5.3-Flash", name: "GLM-5.3 Flash" },
     { id: "deepseek-ai/DeepSeek-V4-Flash-0731", name: "DeepSeek V4 Flash 0731" },
     { id: "MiniMaxAI/MiniMax-M2.7", name: "MiniMax M2.7" },
+    { id: "moonshotai/Kimi-K2.6", name: "Kimi K2.6" },
+
   ],
   modelsFetcher: { url: "https://inference.dahl.global/v1/models", type: "openai" },
   passthroughModels: true,

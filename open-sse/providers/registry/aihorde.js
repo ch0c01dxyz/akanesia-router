@@ -24,6 +24,8 @@ export default {
   // covers ids not listed here.
   models: [
     { id: "aphrodite/TheDrummer/Behemoth-128B-v3-NVFP4", name: "Behemoth 128B (AI Horde)", contextLength: 32768, toolCalling: false, unsupportedParams: ["tools", "tool_choice", "parallel_tool_calls"] },
+    { id: "aphrodite/TheDrummer/Cydonia-24B-v4.3", name: "Cydonia 24B v4.3 (AI Horde)", contextLength: 32768, toolCalling: false, unsupportedParams: ["tools", "tool_choice", "parallel_tool_calls"] },
+
     { id: "Qwen/Qwen3.5-122B-A10B", name: "Qwen3.5 122B (AI Horde)", contextLength: 32768, toolCalling: false, unsupportedParams: ["tools", "tool_choice", "parallel_tool_calls"] },
     { id: "aphrodite/TheDrummer/Skyfall-31B-v4.2", name: "Skyfall 31B (AI Horde)", contextLength: 32768, toolCalling: false, unsupportedParams: ["tools", "tool_choice", "parallel_tool_calls"] },
     { id: "google/gemma-4-31b", name: "Gemma 4 31B (AI Horde)", contextLength: 32768, toolCalling: false, unsupportedParams: ["tools", "tool_choice", "parallel_tool_calls"] },

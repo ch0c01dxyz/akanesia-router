@@ -7,6 +7,7 @@ import path from "path";
 import os from "os";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { sanitizePiModelCaps } from "@/shared/utils/piModels";
 
 const execAsync = promisify(exec);
 
@@ -138,6 +139,10 @@ export async function POST(request) {
           name: m.name || m.id || "provider/model-id",
           contextWindow: m.contextWindow || 128000,
           maxTokens: m.maxTokens || 16384,
+          // Capability fields are optional in models.json. A value the schema
+          // does not accept is dropped rather than passed through, so a stale
+          // or hand-edited entry is cleaned up when the card applies.
+          ...sanitizePiModelCaps(m),
         };
       });
     } else {

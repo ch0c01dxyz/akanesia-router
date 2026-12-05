@@ -42,15 +42,14 @@ describe("Gemini 4 Argon Antigravity tier", () => {
     ["low effort", { reasoning_effort: "low" }, "gemini-4-argon-low(low)"],
     ["medium effort", { reasoning_effort: "medium" }, "gemini-4-argon-medium(medium)"],
   ])("resolves unadorned gemini-4-argon to %s based on client request", (_, body, expectedUpstream) => {
-    // The bare base id is not itself a catalog entry, but the tiered
-    // variant is — so tiered resolve finds it. Without a tier in the
-    // request it falls back to the base id unchanged.
+    // The bare base id is itself a catalog entry (default high tier); a tier
+    // in the request resolves to that tiered variant instead.
     const upstreamModel = getModelUpstreamId("ag", "gemini-4-argon", body);
     expect(upstreamModel).toBe(expectedUpstream);
   });
 
-  it("falls back to the base id when no tier is requested", () => {
-    expect(getModelUpstreamId("ag", "gemini-4-argon", {})).toBe("gemini-4-argon");
-    expect(getModelUpstreamId("ag", "gemini-4-argon")).toBe("gemini-4-argon");
+  it("resolves the bare id to the high tier by default", () => {
+    expect(getModelUpstreamId("ag", "gemini-4-argon", {})).toBe("gemini-4-argon-high(high)");
+    expect(getModelUpstreamId("ag", "gemini-4-argon")).toBe("gemini-4-argon-high(high)");
   });
 });

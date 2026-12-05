@@ -50,6 +50,10 @@ export default {
     { id: "cat-jam-free", name: "Cat Jam Free" },
     { id: "longcat-2.5-preview-free", name: "LongCat 2.5 Preview Free" },
     { id: "jev-1.13-free", name: "Jev 1.13 Free" },
+    { id: "deepseek-v4-flash-free", name: "DeepSeek V4 Flash Free" },
+    { id: "hy3-free", name: "Hy3 Free" },
+    { id: "north-mini-code-free", name: "North Mini Code Free" },
+
   ],
   serviceKinds: ["llm", "systemone"],
   systemoneConfig: {

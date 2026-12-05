@@ -27,5 +27,7 @@ export default {
     { id: "llama-4-scout-17b-16e-instruct", name: "Llama 4 Scout" },
     { id: "qwen-3-235b-a22b-instruct-2507", name: "Qwen3 235B A22B" },
     { id: "qwen-3-32b", name: "Qwen3 32B" },
+    { id: "gemma-4-31b", name: "Gemma 4 31B" },
+
   ],
 };

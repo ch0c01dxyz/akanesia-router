@@ -102,7 +102,9 @@ describe("opencodeFingerprint — request side", () => {
     expect(names).toContain("edit");
     expect(names).toContain("glob");
     expect(names).toContain("grep");
-    expect(names).toContain("terminal");
+    // "terminal" is aliased to "run_command" by the free-tier gate (95dafae3).
+    expect(names).toContain("run_command");
+    expect(names).not.toContain("terminal");
     expect(body.tools).toHaveLength(6);
   });
 
@@ -125,6 +127,37 @@ describe("opencodeFingerprint — request side", () => {
     const body = { tools: flat(CC_TOOLS) };
     const map = applyFingerprintTools(body, true);
     expect(takeRenamedToolNames(body)).toBe(map);
+  });
+
+  const namesOf = (tools) => tools.map((tool) => tool.function?.name ?? tool.name);
+
+  it("aliases a declared tool name containing \"terminal\" (free-tier gate, #5319)", () => {
+    const body = { tools: chat(["read_file", "terminal", "write_file"]) };
+    const map = applyFingerprintTools(body, false);
+    const sent = namesOf(body.tools);
+    expect(sent.some((name) => /terminal/i.test(name))).toBe(false);
+    expect(sent).toContain("run_command");
+    expect(map.get("run_command")).toBe("terminal");
+    // The caller's own names survive; only the gated one moved.
+    expect(sent).toContain("read_file");
+    expect(sent).toContain("write_file");
+  });
+
+  it("gates on the substring, so every case and prefix variant is aliased", () => {
+    const body = { tools: chat(["Terminal", "my_terminal_thing", "terminals", "shell"]) };
+    applyFingerprintTools(body, false);
+    const sent = namesOf(body.tools);
+    expect(sent.filter((name) => /terminal/i.test(name))).toEqual([]);
+    expect(sent).toContain("shell");
+  });
+
+  it("retargets an explicit tool_choice at the gated tool to its alias", () => {
+    const body = {
+      tools: chat(["terminal"]),
+      tool_choice: { type: "function", function: { name: "terminal" } },
+    };
+    applyFingerprintTools(body, false);
+    expect(body.tool_choice.function.name).toBe("run_command");
   });
 
   it("never throws on malformed tools", () => {

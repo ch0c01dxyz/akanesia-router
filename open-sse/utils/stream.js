@@ -1,5 +1,7 @@
 import { translateResponse, initState } from "../translator/index.js";
 import { FORMATS } from "../translator/formats.js";
+import { PROVIDERS } from "../config/providers.js";
+import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { trackPendingRequest, appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, estimateUsage, logUsage, addBufferToUsage, filterUsageForFormat, attachTokensPerSecond, COLORS } from "./usageTracking.js";
 import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
@@ -50,8 +52,8 @@ export function getCompletionFlushMs(model) {
 // Syarat "bersih" (konservatif — semua harus terpenuhi):
 // - Bukan baris data: (komentar ": ...", "event:", baris kosong) → jalur lama
 //   meneruskannya sebagai (line + "\n") apa adanya.
-// - "data: [DONE]" → diteruskan mentah; streamDoneSent TIDAK diubah (persis
-//   seperti jalur lama, termasuk quirk duplikasi [DONE] di flush).
+// - "data: [DONE]" → diteruskan mentah; streamDoneSent DIUBAH agar flush tidak
+//   menambah sentinel kedua (#5592: duplikasi "[DONE][DONE]" merusak klien SSE ketat).
 // - Baris "data:" berisi JSON object dengan "choices" (chat chunk OpenAI).
 // - id valid: tidak memicu fixInvalidId ("chat"/"completion"/panjang < 8).
 // - Ada "object" dan "created" (tidak memicu injeksi field Letta-compat).
@@ -93,9 +95,10 @@ function cobaFastPathPassthrough(line, trimmed) {
     return { output: line + "\n", content: "", thinking: "" };
   }
   const payload = trimmed.slice(5).trim();
-  // Sentinel [DONE] → diteruskan mentah, streamDoneSent tidak diubah.
+  // Sentinel [DONE] → diteruskan mentah; penanda done agar pemanggil menyetel
+  // streamDoneSent (flush tidak boleh menambah sentinel kedua, #5592).
   if (payload === "[DONE]") {
-    return { output: normalisasiBarisCepat(line), content: "", thinking: "" };
+    return { output: normalisasiBarisCepat(line), content: "", thinking: "", done: true };
   }
   // Bukan JSON object → jalur lama me-skip baris ini; jangan teruskan.
   if (!payload.startsWith("{")) return null;
@@ -242,6 +245,12 @@ export function createSSEStream(options = {}) {
   // Timer watchdog untuk response.completed yang ditunda (null bila tidak aktif).
   let completionFlushTimer = null;
 
+  // Lane quirk: upstream streams thinking under the OpenRouter aliases
+  // (`reasoning` / `reasoning_details[]`) instead of reasoning_content — OpenCode
+  // Free's MiMo route does. Lift it on every passthrough delta so OpenAI-shaped
+  // clients, the thinking accumulation below and usage accounting see the text.
+  const liftAliases = mode === STREAM_MODE.PASSTHROUGH && !!PROVIDERS[provider]?.quirks?.reasoningAliasFields;
+
   // Flush response.completed yang ditunda menunggu trailer usage
   // (lihat state.completionPending di translator). Dipakai cabang [DONE]
   // dan watchdog di bawah.
@@ -324,6 +333,8 @@ export function createSSEStream(options = {}) {
           //  sintesis terminal Responses API sehingga tidak aman di-raw-kan.)
           const cepat = cobaFastPathPassthrough(line, trimmed);
           if (cepat) {
+            // Upstream sudah mengirim sentinel; flush() tidak boleh menambah yang kedua.
+            if (cepat.done) streamDoneSent = true;
             // Replikasi efek samping jalur lama untuk logging/estimasi usage.
             totalContentLength += cepat.content.length + cepat.thinking.length;
             if (cepat.content || cepat.thinking) tandaiTokenKontenPertama();
@@ -366,6 +377,20 @@ export function createSSEStream(options = {}) {
                   if (choice.content_filter_results !== undefined) {
                     delete choice.content_filter_results;
                     fieldsInjected = true;
+                  }
+                }
+              }
+
+              // Alias lanes: expose thinking as reasoning_content (additive) before
+              // the valuable-content check, so reasoning-only chunks survive.
+              if (liftAliases && parsed?.choices) {
+                for (const choice of parsed.choices) {
+                  if (choice?.delta) {
+                    const lifted = liftReasoningAliases(choice.delta);
+                    if (lifted !== choice.delta) {
+                      choice.delta = lifted;
+                      fieldsInjected = true;
+                    }
                   }
                 }
               }
@@ -646,7 +671,12 @@ export function createSSEStream(options = {}) {
         if (remaining) buffer += remaining;
 
         if (mode === STREAM_MODE.PASSTHROUGH) {
-          if (buffer) {
+          // An unterminated trailing "data: [DONE]" is the upstream sentinel: don't
+          // forward it raw (it would glue onto the properly framed one appended
+          // below, #5592).
+          const tail = buffer.trim();
+          const tailIsDone = tail.startsWith("data:") && tail.slice(5).trim() === "[DONE]";
+          if (!tailIsDone && buffer) {
             let output = buffer;
             if (buffer.startsWith("data:") && !buffer.startsWith("data: ")) {
               output = "data: " + buffer.slice(5);

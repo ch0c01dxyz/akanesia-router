@@ -8,9 +8,10 @@ import { translateRequest } from "../../open-sse/translator/index.js";
 import { FORMATS } from "../../open-sse/translator/formats.js";
 import "../translator/registerAll.js";
 
-// Sonnet 5.5 memakai tarif API Sonnet 5 ($2 / $10 per 1M) dan keluarga
-// adaptive-thinking 5.x. Tanpa baris eksplisit keduanya jatuh ke pola
-// generik claude-sonnet-*: $3 / $15 dan budget thinking.
+// Sonnet 5.5 memakai tarif API Sonnet 5 ($2 / $10 per 1M) tapi cache read
+// separuhnya ($0.10 vs $0.20), dan tetap memakai keluarga adaptive-thinking
+// 5.x. Tanpa baris eksplisit keduanya jatuh ke pola generik claude-sonnet-*:
+// $3 / $15 dan budget thinking.
 describe("Claude Sonnet 5.5", () => {
   it("terdaftar untuk provider claude", () => {
     expect(getModelsByProviderId("claude").some((model) => model.id === "claude-sonnet-5-5")).toBe(true);
@@ -25,8 +26,8 @@ describe("Claude Sonnet 5.5", () => {
     });
   });
 
-  it.each(["claude-sonnet-5-5", "claude-sonnet-5"])("tarif %s mengikuti tarif Sonnet 5", (model) => {
-    expect(getPricingForModel("claude", model)).toEqual({ input: 2, output: 10, cached: 0.2, reasoning: 10, cache_creation: 2.5 });
+  it.each([["claude-sonnet-5-5", 0.1], ["claude-sonnet-5", 0.2]])("tarif %s $2 / $10 dengan cache read $%s", (model, cached) => {
+    expect(getPricingForModel("claude", model)).toEqual({ input: 2, output: 10, cached, reasoning: 10, cache_creation: 2.5 });
   });
 });
 

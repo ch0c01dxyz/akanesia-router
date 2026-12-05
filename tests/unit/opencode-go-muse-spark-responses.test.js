@@ -34,7 +34,7 @@ describe("ocg/muse-spark-1.3-contributor catalog", () => {
     expect(pickTransport(PROVIDER, "openai", "opencode-go", MODEL)).toBeNull();
     expect(pickTransport(PROVIDER, "claude", "opencode-go", MODEL)).toBeNull();
     expect(pickTransport(PROVIDER, "openai-responses", "opencode-go", MODEL)?.baseUrl)
-      .toBe("https://opencode.ai/zen/go/v1/responses");
+      .toBe("https://opencode.ai/inference/go/openai/v1/responses");
   });
 
   it("advertises reasoning via the shared muse-spark pattern", () => {
@@ -50,33 +50,33 @@ describe("ocg/muse-spark-1.3-contributor catalog", () => {
 describe("OpenCodeGoExecutor routing + sanitization", () => {
   it("routes gpt-5.6-luna to /responses", () => {
     const ex = new OpenCodeGoExecutor();
-    expect(ex.buildUrl("gpt-5.6-luna")).toBe("https://opencode.ai/zen/go/v1/responses");
+    expect(ex.buildUrl("gpt-5.6-luna")).toBe("https://opencode.ai/inference/go/openai/v1/responses");
     expect(ex.buildUrl("gpt-5.6-luna(high)", true, 0, {
       runtimeTransport: { baseUrl: "https://opencode.ai/zen/go/v1/chat/completions" },
-    })).toBe("https://opencode.ai/zen/go/v1/responses");
+    })).toBe("https://opencode.ai/inference/go/openai/v1/responses");
   });
 
   it("routes every responses-only registry model (grok-4.6) to /responses", () => {
     const ex = new OpenCodeGoExecutor();
-    expect(ex.buildUrl("grok-4.6")).toBe("https://opencode.ai/zen/go/v1/responses");
+    expect(ex.buildUrl("grok-4.6")).toBe("https://opencode.ai/inference/go/openai/v1/responses");
     expect(ex.buildUrl("grok-4.6(high)", true, 0, {
       runtimeTransport: { baseUrl: "https://opencode.ai/zen/go/v1/chat/completions" },
-    })).toBe("https://opencode.ai/zen/go/v1/responses");
+    })).toBe("https://opencode.ai/inference/go/openai/v1/responses");
   });
 
   it("is wired for opencode-go and routes muse-spark to /responses", async () => {
     expect(await getExecutor("opencode-go")).toBeInstanceOf(OpenCodeGoExecutor);
     const ex = new OpenCodeGoExecutor();
-    expect(ex.buildUrl(MODEL)).toBe("https://opencode.ai/zen/go/v1/responses");
+    expect(ex.buildUrl(MODEL)).toBe("https://opencode.ai/inference/go/openai/v1/responses");
     // Even a stale runtimeTransport must not drag muse-spark onto chat/messages
     expect(ex.buildUrl(MODEL, true, 0, {
       runtimeTransport: { baseUrl: "https://opencode.ai/zen/go/v1/chat/completions" },
-    })).toBe("https://opencode.ai/zen/go/v1/responses");
+    })).toBe("https://opencode.ai/inference/go/openai/v1/responses");
   });
 
   it("leaves non-muse models on the default/runtime transport", () => {
     const ex = new OpenCodeGoExecutor();
-    expect(ex.buildUrl("kimi-k2.6")).toBe("https://opencode.ai/zen/go/v1/chat/completions");
+    expect(ex.buildUrl("kimi-k2.6")).toBe("https://opencode.ai/inference/go/openai/v1/chat/completions");
     expect(ex.buildUrl("minimax-m3", true, 0, {
       runtimeTransport: { baseUrl: "https://opencode.ai/zen/go/v1/messages" },
     })).toBe("https://opencode.ai/zen/go/v1/messages");
@@ -103,7 +103,8 @@ describe("OpenCodeGoExecutor routing + sanitization", () => {
       reasoning_effort: "high",
     };
     const out = ex.transformRequest(MODEL, body, true, {});
-    expect(out.max_output_tokens).toBe(2048);
+    // P1 token-budget floor: reasoning model 2048 → max(2048,1024)+4096 = 6144.
+    expect(out.max_output_tokens).toBe(6144);
     expect(out.max_tokens).toBeUndefined();
     expect(out.reasoning).toEqual({ effort: "high", summary: "auto" });
     expect(out.stream).toBe(true);

@@ -4,6 +4,12 @@
 // Responses format contract. body.input must stay Responses-shaped.
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { compressWithHeadroom } from "../../open-sse/rtk/headroom.js";
+// Pre-load the translator module compressWithHeadroom lazy-imports: its graph
+// installs proxyFetch's patched global fetch at import time, which would
+// clobber the vi.fn fetch mock installed inside each test below. Importing
+// here (before any test body runs) makes the lazy import a cache hit, so the
+// mock installed by the test is the fetch compressWithHeadroom actually calls.
+import "../../open-sse/translator/request/openai-responses.js";
 
 describe("compressWithHeadroom openai-responses format (#1998)", () => {
   afterEach(() => {

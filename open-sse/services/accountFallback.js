@@ -1,4 +1,5 @@
 import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS } from "../config/errorConfig.js";
+import { matchOperatorProviderErrorRule } from "../config/providerErrorRules.js";
 
 /**
  * Calculate exponential backoff cooldown for rate limits (429)
@@ -19,9 +20,35 @@ export function getQuotaCooldown(backoffLevel = 0) {
  * @param {string} errorText - Error message text
  * @param {number} backoffLevel - Current backoff level for exponential backoff
  * @param {string|null} provider - Provider id untuk rule yang spesifik provider
- * @returns {{ shouldFallback: boolean, cooldownMs: number, newBackoffLevel?: number }}
+ * @param {object|null} [operatorRules] - settings.providerErrorRules (mentah ok);
+ *   aturan operator yang cocok menang atas aturan bawaan dan mengembalikan
+ *   `ruleScope`/`ruleReason` tambahan agar pemanggil bisa mengunci dengan
+ *   scope yang dideklarasi (model vs connection). Cooldown yang dideklarasi
+ *   dipakai apa adanya (operator opt-in eksplisit); bila tidak dideklarasi,
+ *   dipakai cooldown hasil evaluasi normal (atau transient bila 0).
+ * @returns {{ shouldFallback: boolean, cooldownMs: number, newBackoffLevel?: number, requestScoped?: boolean, ruleScope?: string, ruleReason?: string }}
  */
-export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null) {
+export function checkFallbackError(status, errorText, backoffLevel = 0, provider = null, operatorRules = null) {
+  const opMatch = matchOperatorProviderErrorRule(provider, status, errorText, operatorRules);
+  const result = checkFallbackErrorWithoutOperatorRules(status, errorText, backoffLevel, provider);
+  if (!opMatch) return result;
+  return {
+    shouldFallback: true,
+    cooldownMs:
+      Number.isFinite(opMatch.cooldownMs) && opMatch.cooldownMs > 0
+        ? opMatch.cooldownMs
+        : result.cooldownMs > 0
+          ? result.cooldownMs
+          : TRANSIENT_COOLDOWN_MS,
+    ...(result.newBackoffLevel !== undefined ? { newBackoffLevel: result.newBackoffLevel } : {}),
+    ruleScope: opMatch.scope,
+    ruleReason: opMatch.reason,
+  };
+}
+
+// Evaluasi aturan bawaan saja (ERROR_RULES + request-scoped + transient).
+// Dipisah agar aturan operator bisa menimpa hasilnya tanpa duplikasi logika.
+function checkFallbackErrorWithoutOperatorRules(status, errorText, backoffLevel = 0, provider = null) {
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
@@ -34,7 +61,11 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
         const newLevel = Math.min(backoffLevel + 1, BACKOFF_CONFIG.maxLevel);
         return { shouldFallback: true, cooldownMs: getQuotaCooldown(newLevel), newBackoffLevel: newLevel };
       }
-      return { shouldFallback: true, cooldownMs: rule.cooldownMs };
+      return {
+        shouldFallback: true,
+        cooldownMs: rule.cooldownMs,
+        modelScoped: Boolean(rule.modelScoped),
+      };
     }
 
     // Status-based rule: match HTTP status code
@@ -58,7 +89,7 @@ export function checkFallbackError(status, errorText, backoffLevel = 0, provider
   // Account-scoped statuses keep their rules above (401/402/403/404/429), and the
   // text rules still win for rate-limit / quota / capacity wording.
   if (status >= 400 && status < 500 && status !== 401 && status !== 402 && status !== 403 && status !== 429) {
-    return { shouldFallback: false, cooldownMs: 0 };
+    return { shouldFallback: false, cooldownMs: 0, requestScoped: true };
   }
 
   // Default: transient cooldown for any unmatched error

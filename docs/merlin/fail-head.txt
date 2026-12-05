@@ -1,0 +1,96 @@
+100 parallel saveRequestUsage → no count loss
+Claude upstream: reasoning item is done before the message item opens
+PROVIDERS.windsurf baseUrl is the chat endpoint (registry in sync)
+accepts valid PNG from public host
+adds CodeWhisperer external IdP headers and endpoint ordering
+agentrouter → headers (apiKey / oauth)
+bedrock → headers (apiKey / oauth)
+bedrock → url (stream + non-stream)
+bootstrap returns 200 with JWT
+buildUrl returns the GetChatMessage endpoint
+capability override selects adaptive for this provider only
+chat WITH Chrome User-Agent → 200
+chenzk → url (stream + non-stream)
+clamps OpenAI Responses reasoning.effort xhigh to max_thinking_length 32000
+clamps reasoning_effort max to Kiro max_thinking_length 32000
+claude-haiku-5-5 combo: 1M only through the provider-alias resolver
+claudeToOpenAIRequest flattens text-only content arrays into string
+cline → headers (apiKey / oauth)
+clinepass → headers (apiKey / oauth)
+constructor wires config from PROVIDERS.windsurf
+daily summary aggregates correctly under parallel writes
+declares the Responses format only on the Muse Spark model
+does not send Claude-specific additionalModelRequestFields for non-Claude aliases
+does not send Claude-specific additionalModelRequestFields for prefixed non-Claude aliases
+does not send additionalModelRequestFields for Kiro models without effort support
+does not send additionalModelRequestFields for date-suffixed Claude 4 model ids
+does not send additionalModelRequestFields for legacy Kiro model ids
+does not send additionalModelRequestFields for pre-4 legacy Kiro model ids
+does not send additionalModelRequestFields for prefixed pre-4 legacy Kiro model ids
+execute() prefetches images before sending to upstream
+extracts tokens using exact keys
+falls back to fuzzy key matching on macOS when exact keys are missing
+falls back to the pattern default without a resolver
+fetches 1MB remote image and inlines it as base64 data URI
+fetches the account-specific catalog and caches it
+filterToOpenAIFormat flattens text-only arrays to string
+freetheai → url (stream + non-stream)
+generates image with Codex gpt-5.5-image using current Codex version header
+generates image with Codex gpt-5.6-luna-image using current Codex version header
+generates image with Codex gpt-5.6-sol-image using current Codex version header
+generates image with Codex gpt-5.6-terra-image using current Codex version header
+generates image with Codex gpt-image-2.5 tool model
+generates image with NanoBanana format
+hoists mid-conversation system messages into top-level system
+image content is preserved as native CommandCode image blocks
+injects thinking_mode tag when model implies thinking
+keeps OpenAI image blocks on the matching OpenAI transport
+keeps forced-stream providers streaming for JSON clients when body.stream is false
+keeps forced-stream providers streaming for JSON clients when body.stream is undefined
+keeps order when no model matches
+keeps the legacy thinking fallback for unsupported GPT-5.6 effort auto
+keeps the legacy thinking fallback for unsupported GPT-5.6 effort minimal
+keeps the legacy thinking fallback for unsupported GPT-5.6 effort ultra
+keeps the thinking-alias fallback when GPT effort is blank
+keeps top-level systemPrompt stable across turns
+kimi → headers (apiKey / oauth)
+linux uses single hardcoded path and original error message
+maps Claude/OpenAI base64 image source to a data-URI image block
+maps OpenAI image_url data URI to CommandCode {type:image,image,mimeType}
+maps output_config.effort high to Kiro CLI-style additionalModelRequestFields for effort models
+maps reasoning_effort high to max_thinking_length 24576
+maps reasoning_effort low to max_thinking_length 1024
+minimax-code → headers (apiKey / oauth)
+minimax-code-global → headers (apiKey / oauth)
+mixed concurrent: usage + details + connections + aliases
+normalizes an unsupported Kiro intensity suffix while preserving agentic behavior
+normalizes caps + reasoning and coerces tool items exactly once
+normalizes unsupported Kiro intensity suffix for claude-sonnet-4.5-thinking-agentic(high)
+normalizes unsupported Kiro intensity suffix for glm-5-thinking-agentic(medium)
+omits empty Read pages tool argument before emitting Claude input deltas
+opencode-go claude-haiku-5-5 uses adaptive thinking, other haiku ids stay budget
+opencode-zen → headers (apiKey / oauth)
+opencode-zen → url (stream + non-stream)
+other providers keep the budget shape for the same model id
+oversized field → stored truncated + reparseable (no circular)
+reasoning_content upstream: reasoning item is done before a tool call opens
+reasoning_content upstream: reasoning item is done before the message item opens
+regolo → url (stream + non-stream)
+returns descriptive error if macOS db file exists but cannot be opened
+returns login-prompt error when tokens are missing even after fallback
+returns not-found when no macOS cursor db paths are accessible
+returns unique provider list without parsing data blobs
+routes Muse Spark to /responses and every other model to /chat/completions
+routes api.anthropic.com to gotScraping (non-streaming) and returns ok response
+sends Claude system as top-level systemPrompt and keeps a user-content fallback
+stringifies object errors so client sees readable message
+tanpa duplikat id dan semua id registry aktif terpetakan
+tool_choice=none is not turned into auto
+tool_result image block is preserved
+tool_result with image block is not turned into raw JSON / dropped
+translateRequest keeps /v1/messages Claude->OpenAI text payloads string-safe
+unsupported platform returns 400
+unwraps JSON-encoded string values
+uses Claude thinking.budget_tokens as max_thinking_length
+uses the default budget for synthetic -thinking models with no explicit config
+web_search tool -> search

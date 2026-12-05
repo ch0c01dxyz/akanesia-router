@@ -98,6 +98,12 @@ const DEFAULT_SETTINGS = {
   // markAccountUnavailable hanya bila upstream tidak memberi hint reset
   // yang presisi (tidak menimpa resetAt GitHub/Antigravity).
   providerRetryDelaySeconds: {},
+  // Aturan error per-provider yang dideklarasi operator (#11104 referensi):
+  // { [providerId]: [{ status, match, scope, reason?, cooldownMs? }] }.
+  // `match` substring case-insensitive (bukan RegExp), maks 50 aturan total.
+  // Dikonsultasi SEBELUM aturan bawaan di checkFallbackError (cooldown +
+  // scope lock) dan classifyQuotaError (kelas dashboard). Kosong = mati.
+  providerErrorRules: {},
   // Kurasi model yang diiklankan di /v1/models (exact match pada id penuh,
   // mis. "openai/gpt-4o" atau nama combo). Allowlist non-kosong -> hanya yang
   // terdaftar yang tampil; denylist selalu mengecualikan (menang atas

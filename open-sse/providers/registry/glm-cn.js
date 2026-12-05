@@ -31,6 +31,13 @@ export default {
     { id: "glm-4.6v", name: "GLM 4.6V (Vision)" },
     { id: "glm-4.6", name: "GLM-4.6" },
     { id: "glm-4.5-air", name: "GLM-4.5-Air" },
+    { id: "glm-5.0", name: "GLM 5.0" },
+    { id: "glm-5.0-turbo", name: "GLM 5.0 Turbo" },
+    { id: "glm-5v-turbo", name: "GLM 5V Turbo" },
+    { id: "glm-4.7-flash", name: "GLM 4.7 Flash" },
+    { id: "glm-4.5", name: "GLM 4.5" },
+    { id: "glm-4.5v", name: "GLM 4.5V" },
+
   ],
   features: {
     usage: true,

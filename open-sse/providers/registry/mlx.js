@@ -25,6 +25,11 @@ export default {
       contextLength: 8192,
       maxOutputTokens: 8192,
     },
+    {
+      id: "maglun/Qwen3.8-27B-MLX-Mixed-3.80bpw",
+      name: "Qwen 3.8 27B MLX Mixed 3.80bpw",
+    },
+
   ],
 };
 

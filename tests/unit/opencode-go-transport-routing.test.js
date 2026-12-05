@@ -69,11 +69,12 @@ vi.mock("../../open-sse/translator/concerns/image.js", () => ({
 
 const { handleChatCore } = await import("../../open-sse/handlers/chatCore.js");
 
-const BASE = "https://opencode.ai/zen/go/v1";
 const ENDPOINTS = {
-  openai: `${BASE}/chat/completions`,
-  claude: `${BASE}/messages`,
-  "openai-responses": `${BASE}/responses`,
+  // Diadaptasi ke registry lokal (endpoint /inference/go, bukan /zen/go/v1 upstream):
+  // test ini menegaskan runtimeTransport cocok dengan registry, apa pun host-nya.
+  openai: "https://opencode.ai/inference/go/openai/v1/chat/completions",
+  claude: "https://opencode.ai/inference/go/anthropic/v1/messages",
+  "openai-responses": "https://opencode.ai/inference/go/openai/v1/responses",
 };
 
 // Respons JSON provider non-stream minimal per format target — respons executor yang di-mock.
@@ -98,7 +99,7 @@ const RESPONSE_BY_FORMAT = {
   },
 };
 
-async function route(model, sourceFormat) {
+async function route(model, sourceFormat, bodyOverrides = {}) {
   executeMock.mockResolvedValueOnce({
     response: new Response(JSON.stringify(RESPONSE_BY_FORMAT[sourceFormat === "openai" ? "openai" : sourceFormat] || RESPONSE_BY_FORMAT.openai), {
       status: 200,
@@ -116,6 +117,7 @@ async function route(model, sourceFormat) {
       stream: false,
       max_tokens: 16,
       messages: [{ role: "user", content: "hi" }],
+      ...bodyOverrides,
     },
     modelInfo: { provider: "opencode-go", model },
     credentials,
@@ -124,8 +126,8 @@ async function route(model, sourceFormat) {
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn() },
   });
 
-  const { credentials: creds } = executeMock.mock.calls.at(-1)[0];
-  return { result, runtimeTransport: creds.runtimeTransport ?? null };
+  const { credentials: creds, body: sentBody } = executeMock.mock.calls.at(-1)[0];
+  return { result, runtimeTransport: creds.runtimeTransport ?? null, sentBody };
 }
 
 describe("matriks endpoint opencode-go DeepSeek (via handleChatCore asli)", () => {
@@ -133,7 +135,7 @@ describe("matriks endpoint opencode-go DeepSeek (via handleChatCore asli)", () =
     vi.clearAllMocks();
   });
 
-  for (const model of ["deepseek-v4-flash", "deepseek-v4-pro"]) {
+  for (const model of ["deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v4.1-flash"]) {
     for (const suffix of ["", "(max)"]) {
       const id = model + suffix;
       for (const [fmt, expectedUrl] of Object.entries(ENDPOINTS)) {
@@ -145,6 +147,55 @@ describe("matriks endpoint opencode-go DeepSeek (via handleChatCore asli)", () =
       }
     }
   }
+});
+
+describe("opencode-go DeepSeek reasoning mengikuti protokol yang dipilih", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it.each(["low", "high", "max"])("memakai Claude adaptive thinking untuk effort %s di /messages", async (effort) => {
+    const { result, runtimeTransport, sentBody } = await route(`deepseek-v4.1-flash(${effort})`, "claude", {
+      max_tokens: 4096,
+      thinking: { type: "enabled", budget_tokens: 1024 },
+    });
+    expect(result.success).toBe(true);
+    expect(runtimeTransport.baseUrl).toBe(ENDPOINTS.claude);
+    expect(sentBody.thinking).toEqual({ type: "adaptive" });
+    expect(sentBody.output_config).toEqual({ effort });
+    expect(sentBody.reasoning_effort).toBeUndefined();
+    expect(sentBody.reasoning).toBeUndefined();
+  });
+
+  it("mempertahankan thinking disabled bila diminta", async () => {
+    const { sentBody } = await route("deepseek-v4.1-flash", "claude", {
+      thinking: { type: "disabled" },
+    });
+    expect(sentBody.thinking).toEqual({ type: "disabled" });
+    expect(sentBody.output_config).toBeUndefined();
+    expect(sentBody.reasoning_effort).toBeUndefined();
+  });
+
+  it("mempertahankan effort eksplisit klien Claude tanpa suffix model", async () => {
+    const { sentBody } = await route("deepseek-v4.1-flash", "claude", {
+      thinking: { type: "adaptive" }, output_config: { effort: "max" },
+    });
+    expect(sentBody.thinking).toEqual({ type: "adaptive" });
+    expect(sentBody.output_config).toEqual({ effort: "max" });
+    expect(sentBody.reasoning_effort).toBeUndefined();
+  });
+
+  it("mempertahankan reasoning Chat Completions di wire aslinya", async () => {
+    const { sentBody } = await route("deepseek-v4.1-flash(high)", "openai");
+    expect(sentBody.thinking).toEqual({ type: "enabled" });
+    expect(sentBody.reasoning_effort).toBe("high");
+    expect(sentBody.output_config).toBeUndefined();
+  });
+
+  it("mempertahankan reasoning Responses di wire aslinya", async () => {
+    const { sentBody } = await route("deepseek-v4.1-flash(max)", "openai-responses");
+    expect(sentBody.reasoning).toMatchObject({ effort: "max" });
+    expect(sentBody.reasoning_effort).toBeUndefined();
+    expect(sentBody.output_config).toBeUndefined();
+  });
 });
 
 describe("opencode-go thinking-suffix guard (regression)", () => {

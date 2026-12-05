@@ -19,6 +19,7 @@ import { resolveClinepassModels, resolveClineModels } from "open-sse/services/cl
 import { resolveGrokCliModels } from "open-sse/services/grokCliModels.js";
 import { resolveCursorModels } from "open-sse/services/cursorModels.js";
 import { resolveZedModels } from "open-sse/shared/zedAuth.js";
+import { resolveCommandCodeModels } from "open-sse/services/commandcodeModels.js";
 import { updateProviderCredentials } from "@/sse/services/tokenRefresh";
 import { isReservedProviderPrefix } from "@/sse/services/model.js";
 import { koneksiPunyaKredensial, cariKoneksiBerkredensial, ROUTE_MASKING_OWNED_BY, ROUTE_MASK_NAME_REGEX } from "@/lib/routeMasking.js";
@@ -27,6 +28,8 @@ export { invalidateModelsCache };
 import { fetchCompatibleModels } from "@/lib/compatibleModelsFetch.js";
 import { resolveConnectionProxyConfig } from "@/lib/network/connectionProxy";
 import { capabilitiesFromServiceKind, getCapabilitiesForModel, aggregateComboCapabilities } from "open-sse/providers/capabilities.js";
+import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
+import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
 import { collapseProviderPrefix } from "@/lib/modelIdPrefix.js";
 
 // Qoder shares one live resolver across intl (qoder) and CN (qoder-cn); the
@@ -63,7 +66,11 @@ function comboSeatCapabilities(seat) {
   const slash = seat.indexOf("/");
   if (slash <= 0) return null;
   const alias = seat.slice(0, slash);
-  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, seat.slice(slash + 1));
+  // Seat thinking override "model(max)" — strip sebelum lookup agar entri
+  // capabilities eksak ketemu (getCapabilitiesForModel tidak men-strip;
+  // "claude-haiku-5-5(max)" jatuh ke fallback generik 200k, bukan 1M).
+  const model = seat.slice(slash + 1).replace(/\([^()]+\)\s*$/, "").trim();
+  return getCapabilitiesForModel(ALIAS_TO_PROVIDER_ID[alias] || alias, model);
 }
 
 // Per-provider live model resolvers. Each receives a connection record and
@@ -166,11 +173,23 @@ const LIVE_MODEL_RESOLVERS = {
         })),
     };
   },
+  // CommandCode's catalog is public and account-independent, so no per-connection
+  // credentials are needed — the connection only has to exist and be active.
+  commandcode: async () => {
+    const result = await resolveCommandCodeModels();
+    if (!result?.models?.length) return null;
+    return { models: result.models.map(({ id, name }) => ({ id, name })) };
+  },
 };
 
 // Header sent by fetchCompatibleModelIds to detect cross-instance /models fetches
 // and break recursive loops between 9router instances connected to each other.
 const INTERNAL_MODELS_FETCH_HEADER = "x-9r-internal-models-fetch";
+
+// Provider yang TIDAK pernah dapat capabilities.effort_tiers dari /v1/models:
+// mereka punya mekanisme suffix -{effort} sendiri (codex/glm/kimi, lihat
+// referensi OmniRoute — glm-cn varian endpoint z.ai yang sama ikut di sini).
+const EFFORT_TIERS_EXCLUDED_PROVIDERS = new Set(["codex", "glm", "glm-cn", "kimi"]);
 
 // LLM kind sentinel — combos/models with no explicit kind default to LLM
 const LLM_KIND = "llm";
@@ -265,7 +284,7 @@ function comboSeatLimits(combo, combosByName, visiting = new Set()) {
           continue;
         }
       }
-      const caps = comboSeatCapabilities(seat) || getCapabilitiesForModel(null, seat);
+      const caps = comboSeatCapabilities(seat) || getCapabilitiesForModel(null, seat.replace(/\([^()]+\)\s*$/, "").trim());
       if (Number.isFinite(caps?.contextWindow)) contextWindow = Math.min(contextWindow, caps.contextWindow);
       if (Number.isFinite(caps?.maxOutput)) maxOutput = Math.min(maxOutput, caps.maxOutput);
     }
@@ -475,7 +494,12 @@ async function buildModelsListUncached(kindFilter, options = {}) {
         || staticAlias
       ).trim();
       const providerModels = PROVIDER_MODELS[staticAlias] || [];
-      const enabledModels = conn?.providerSpecificData?.enabledModels;
+      let enabledModels = conn?.providerSpecificData?.enabledModels;
+      if (providerId === "azure") {
+        const pooledModels = connections.filter((connection) => connection.provider === providerId)
+          .flatMap((connection) => getAzureDeploymentPool(connection.providerSpecificData));
+        enabledModels = [...(Array.isArray(enabledModels) ? enabledModels : []), ...pooledModels];
+      }
       const hasExplicitEnabledModels =
         Array.isArray(enabledModels) && enabledModels.length > 0;
       const isCompatibleProvider =
@@ -652,6 +676,21 @@ async function buildModelsListUncached(kindFilter, options = {}) {
           }
           if (Number.isFinite(contextWindow)) model.context_length = contextWindow;
           if (Number.isFinite(maxOutput)) model.max_completion_tokens = maxOutput;
+          // Selectable reasoning levels (the set the dashboard picker shows) so clients
+          // can build their effort selector from the gateway instead of keeping a
+          // per-model table. Omitted when the model has no reasoning.
+          const thinkingLevels = getThinkingLevels(providerId, modelId);
+          if (Array.isArray(thinkingLevels) && thinkingLevels.length > 0) model.thinking_levels = thinkingLevels;
+          // Reasoning-effort tiers di capabilities (set tersinkron dari
+          // getThinkingLevels, tanpa "none"). Provider codex/glm/kimi
+          // dikecualikan — mereka punya mekanisme suffix -{effort} sendiri
+          // dan tidak pernah dapat effort_tiers dari jalur ini (referensi).
+          if (!EFFORT_TIERS_EXCLUDED_PROVIDERS.has(providerId)) {
+            const effortTiers = (thinkingLevels || []).filter((l) => l !== "none");
+            if (effortTiers.length > 0) {
+              model.capabilities = { ...(model.capabilities || {}), effort_tiers: effortTiers };
+            }
+          }
         }
         models.push(model);
       }

@@ -32,6 +32,14 @@ export default {
     { id: "whisper-large-v3", name: "Whisper Large v3", params: ["language","response_format","temperature","prompt"], kind: "stt" },
     { id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", params: ["language","response_format","temperature","prompt"], kind: "stt" },
     { id: "distil-whisper-large-v3-en", name: "Distil Whisper Large v3 EN", params: ["language","response_format","temperature","prompt"], kind: "stt" },
+    { id: "meta-llama/llama-4-scout-17b-16e-instruct", name: "Llama 4 Scout 17B" },
+    { id: "groq/compound", name: "Groq Compound" },
+    { id: "allam-2-7b", name: "Allam 2 7B" },
+    { id: "openai/gpt-oss-20b", name: "GPT OSS 20B" },
+    { id: "qwen/qwen3.6-27b", name: "Qwen 3.6 27B" },
+    { id: "qwen/qwen3.8-27b", name: "Qwen 3.8 27B" },
+    { id: "openai/gpt-oss-safeguard-20b", name: "GPT OSS Safeguard 20B" },
+
   ],
   serviceKinds: ["llm","imageToText","stt"],
   sttConfig: {

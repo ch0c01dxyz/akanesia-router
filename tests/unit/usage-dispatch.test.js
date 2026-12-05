@@ -16,7 +16,8 @@ const SUPPORTED = [
   "github", "gemini-cli", "antigravity", "claude", "codex", "kiro",
   "qoder", "qoder-cn", "iflow", "ollama", "glm", "glm-cn",
   "minimax", "minimax-cn", "vercel-ai-gateway", "grok-cli", "kimi",
-  "deepseek", "opencode-go", "zed", "commandcode",
+  "deepseek", "opencode-go", "zed", "commandcode", "synthetic",
+  "deeprelay", "opendesign-go", "clinepass",
 ];
 
 describe("usage dispatch", () => {

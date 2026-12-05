@@ -28,6 +28,7 @@ const ADAPTERS = {
   venice: createOpenAIAdapter("venice"),
   tokenrouter: createOpenAIAdapter("tokenrouter"),
   sensenova: createOpenAIAdapter("sensenova"),
+  "sensenova-intl": createOpenAIAdapter("sensenova-intl"),
   gemini,
   codex,
   sdwebui,

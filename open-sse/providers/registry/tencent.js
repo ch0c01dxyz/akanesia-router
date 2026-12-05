@@ -23,5 +23,10 @@ export default {
   models: [
     { id: "hunyuan-turbos-latest", name: "Hunyuan TurboS Latest", contextLength: 200000 },
     { id: "hunyuan-t1-latest", name: "Hunyuan T1 Latest", contextLength: 256000 },
+    { id: "hunyuan-pro", name: "Hunyuan Pro" },
+    { id: "hunyuan-vision", name: "Hunyuan Vision" },
+    { id: "hunyuan-functioncall", name: "Hunyuan Function Call" },
+    { id: "hunyuan-lite", name: "Hunyuan Lite" },
+
   ],
 };

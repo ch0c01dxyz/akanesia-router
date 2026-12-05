@@ -24,6 +24,23 @@ describe("normalizeClaudePassthrough — haiku adaptive thinking (docs 11 §1)",
     expect(out.system).toEqual([{ type: "text", text: "be brief" }]);
     expect(out.messages.every((m) => m.role !== "system")).toBe(true);
   });
+
+  it("keeps mid-conversation system role for capable models on provider claude only", () => {
+    const body = () => ({
+      system: "you are helpful",
+      tools: [{ name: "search" }],
+      messages: [
+        { role: "user", content: "hi" },
+        { role: "system", content: "be brief" },
+      ],
+    });
+    const kept = normalizeClaudePassthrough(body(), "claude-opus-5-5", "claude");
+    expect(kept.messages.some((m) => m.role === "system")).toBe(true);
+    const folded = normalizeClaudePassthrough(body(), "claude-opus-5-5", "anthropic-compatible-x");
+    expect(folded.messages.every((m) => m.role !== "system")).toBe(true);
+    const oldModel = normalizeClaudePassthrough(body(), "claude-sonnet-4-6", "claude");
+    expect(oldModel.messages.every((m) => m.role !== "system")).toBe(true);
+  });
 });
 
 describe("parseDataUri / encodeDataUri (docs 11 §4)", () => {

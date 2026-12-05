@@ -20,7 +20,10 @@ const nextConfig = {
   // letter). That throw happens at module scope, so every consumer of `open` dies on
   // import — including xAI/Grok token refresh, which loads the OAuth service that imports
   // it. Keeping it external preserves the real `import.meta.url` at runtime.
-  serverExternalPackages: ["better-sqlite3", "sql.js", "node:sqlite", "bun:sqlite", "open"],
+  // undici must stay external too: webpack's vendored copy drops the per-request
+  // `dispatcher` connect options (ecdhCurve) — the built server then RSTs on
+  // DPI-shaped networks while the dev server (real undici) passes.
+  serverExternalPackages: ["better-sqlite3", "sql.js", "node:sqlite", "bun:sqlite", "open", "undici"],
   turbopack: {
     root: tracingRoot
   },
@@ -33,7 +36,9 @@ const nextConfig = {
   // terdeteksi oleh static tracing. Sertakan eksplisit agar file-nya ikut
   // terkopi ke .next/standalone.
   outputFileTracingIncludes: {
-    "*": ["./open-sse/**/*.js", "./open-sse/**/*.json", "./src/**/*.js"]
+    // serverExternalPackages keeps undici external; dynamic import("undici")
+    // alone doesn't pull it into the trace, so force-ship the real package.
+    "*": ["./open-sse/**/*.js", "./open-sse/**/*.json", "./src/**/*.js", "./node_modules/undici/**/*"]
   },
   images: {
     unoptimized: true

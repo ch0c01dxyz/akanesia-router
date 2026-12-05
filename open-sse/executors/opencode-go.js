@@ -4,7 +4,7 @@ import { resolveSessionId } from "../utils/sessionManager.js";
 import { getModelTargetFormat } from "../config/providerModels.js";
 import { FORMATS } from "../translator/formats.js";
 import { effectiveMaxTokens } from "../utils/tokenBudget.js";
-import { recordGateRejection } from "../utils/opencodeGateCooldown.js";
+import { isFamilyQuota429, recordFamilyRejection, recordGateRejection } from "../utils/opencodeGateCooldown.js";
 import {
   normalizeResponsesInput,
   clampResponsesCallId,
@@ -16,7 +16,7 @@ const SESSION_HEADER = "x-opencode-session";
 const SESSION_FIELD = "_opencodeGoSession";
 const MAX_SESSION_LENGTH = 256;
 
-const RESPONSES_BASE_URL = "https://opencode.ai/zen/go/v1/responses";
+const RESPONSES_BASE_URL = "https://opencode.ai/inference/go/openai/v1/responses";
 const MAX_TOOL_NAME_LEN = 128;
 
 function normalizeSession(value) {
@@ -144,6 +144,12 @@ export class OpenCodeGoExecutor extends DefaultExecutor {
     const result = await super.execute({ ...args, credentials });
     // P4: catat penolakan gate untuk cooldown tracker (bedakan throttled vs broken).
     if (result?.response?.status === 403) recordGateRejection("opencode-go");
+    // #10920: 429 kehabisan kuota (header remaining == 0) mendinginkan
+    // SELURUH bucket keluarga+egress, bukan cuma koneksi ini — kuota
+    // free-tier di-bucket per egress IP.
+    if (isFamilyQuota429(result?.response?.status, result?.response?.headers)) {
+      recordFamilyRejection("opencode-go");
+    }
     return result;
   }
 

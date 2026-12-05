@@ -6,6 +6,8 @@ import { ensureAntigravityCooldownsRestored } from "./argonCooldownStore.js";
 import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache } from "./antigravityQuota.js";
+import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
+import { recoverCodexRateLimitLocks } from "./codexQuotaRecovery.js";
 import { recordFailure, recordSuccess } from "./quotaIncidents.js";
 import { stripModelContextMarker } from "open-sse/utils/modelMarkers.js";
 import * as log from "../utils/logger.js";
@@ -30,6 +32,19 @@ function githubMonthlyResetMs(status, errorText, provider) {
  * @param {string|null} model - Model name for per-model rate limit filtering
  */
 export async function getProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
+  const credentials = await selectProviderCredentials(provider, excludeConnectionIds, model, options);
+  const providerId = resolveProviderId(provider);
+  if (!credentials?.allRateLimited || providerId !== "codex") return credentials;
+
+  // A Codex usage limit can be reset outside 9router (for example a reset
+  // credit consumed in the Codex app). The model lock only stores the old
+  // resets_at, so ask the live usage endpoint before reporting the account as
+  // still limited, then select again with the recovered connections.
+  if (!await recoverCodexRateLimitLocks(providerId, model)) return credentials;
+  return selectProviderCredentials(provider, excludeConnectionIds, model, options);
+}
+
+async function selectProviderCredentials(provider, excludeConnectionIds = null, model = null, options = {}) {
   // Normalize to Set for consistent handling
   const excludeSet = excludeConnectionIds instanceof Set
     ? excludeConnectionIds
@@ -91,11 +106,19 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
     // sebelum restart) kembali ke cache agar pre-filter tetap melewati
     // akun/model yang masih habis kuotanya.
     if (antigravityQuotaCache) await ensureAntigravityCooldownsRestored(antigravityQuotaCache);
+    const isAzureDeployment = providerId === "azure" && model;
+    const azurePoolOwnsModel = isAzureDeployment && connections.some((conn) =>
+      getAzureDeploymentPool(conn.providerSpecificData).includes(model));
 
     // Filter out model-locked, excluded, and Antigravity quota-exhausted connections.
     const availableConnections = connections.filter(c => {
       if (excludeSet.has(c.id)) return false;
       if (isModelLockActive(c, model)) return false;
+      if (isAzureDeployment) {
+        const data = c.providerSpecificData;
+        if (data?.deploymentMode === "pool" && !getAzureDeploymentPool(data).includes(model)) return false;
+        if (data?.deploymentMode !== "pool" && azurePoolOwnsModel && data?.deployment !== model) return false;
+      }
       // Hormati enabledModels per koneksi: lewati koneksi codex yang tidak
       // mengaktifkan model yang diminta. enabledModels berisi ID polos,
       // sedangkan requestedModel bisa membawa marker [1m] — strip dulu
@@ -242,6 +265,9 @@ export async function getProviderCredentials(provider, excludeConnectionIds = nu
         vercelRelayUrl: resolvedProxy.vercelRelayUrl || "",
       },
       connectionId: connection.id,
+      // Eligible accounts left for this request. Executors use it to tell whether an
+      // in-stream overload can still fail over to another account.
+      availableAccountCount: availableConnections.length,
       // Include current status for optimization check
       testStatus: connection.testStatus,
       lastError: connection.lastError,
@@ -277,38 +303,54 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   const githubResetAtMs = githubMonthlyResetMs(status, errorText, provider);
 
   // Provider-specific precise cooldown (e.g. codex usage_limit_reached resets_at) overrides backoff
-  let shouldFallback, cooldownMs, newBackoffLevel;
+  let shouldFallback, cooldownMs, newBackoffLevel, ruleScope;
   if (githubResetAtMs) {
     shouldFallback = true;
     cooldownMs = githubResetAtMs - Date.now();
     newBackoffLevel = 0;
   } else if (resetsAtMs && resetsAtMs > Date.now()) {
     shouldFallback = true;
-    // Antigravity quota API provides exact per-model resetAt. Do not truncate it.
-    cooldownMs = resolveProviderId(provider) === "antigravity"
+    // Antigravity quota API and Anthropic's unified 5h/7d windows provide an
+    // exact reset. Do not truncate those to the generic 30-minute cap.
+    const providerId = resolveProviderId(provider);
+    cooldownMs = providerId === "antigravity" || providerId === "claude"
       ? resetsAtMs - Date.now()
       : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
-    ({ shouldFallback, cooldownMs, newBackoffLevel } = checkFallbackError(status, errorText, backoffLevel, resolveProviderId(provider)));
+    // Settings dibaca sekali di sini: aturan error operator
+    // (settings.providerErrorRules) untuk checkFallbackError + override
+    // retry-delay di bawah. Fail-open: settings gagal dibaca → aturan bawaan.
+    let settings = null;
+    try {
+      settings = await getSettings();
+    } catch {
+      // Abaikan — aturan bawaan tetap berlaku.
+    }
+    ({ shouldFallback, cooldownMs, newBackoffLevel, ruleScope } = checkFallbackError(
+      status, errorText, backoffLevel, resolveProviderId(provider), settings?.providerErrorRules,
+    ));
     // Override jeda retry per-provider (settings.providerRetryDelaySeconds):
     // hanya berlaku bila upstream tidak memberi hint reset yang presisi
     // (cabang GitHub/antigravity di atas tidak tersentuh). Fail-open: bila
-    // settings gagal dibaca, backoff mesin yang ada tetap dipakai.
-    if (shouldFallback) {
-      try {
-        const settings = await getSettings();
-        const overrideMs = resolveProviderRetryDelayMs(settings.providerRetryDelaySeconds || {}, [resolveProviderId(provider), provider]);
-        if (overrideMs !== null) cooldownMs = Math.min(overrideMs, MAX_RATE_LIMIT_COOLDOWN_MS);
-      } catch {
-        // Abaikan — backoff dari checkFallbackError tetap berlaku.
-      }
+    // settings gagal dibaca, backoff dari checkFallbackError tetap dipakai.
+    if (shouldFallback && settings) {
+      const overrideMs = resolveProviderRetryDelayMs(settings.providerRetryDelaySeconds || {}, [resolveProviderId(provider), provider]);
+      if (overrideMs !== null) cooldownMs = Math.min(overrideMs, MAX_RATE_LIMIT_COOLDOWN_MS);
     }
   }
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 
   const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
-  const lockUpdate = buildModelLockUpdate(githubResetAtMs ? null : model, cooldownMs);
+  // Scope lock dari aturan operator: connection/provider mengunci SELURUH
+  // akun (modelLock___all), model mengunci model itu saja (perilaku lama).
+  const lockModel =
+    ruleScope === "connection" || ruleScope === "provider"
+      ? null
+      : githubResetAtMs
+        ? null
+        : model;
+  const lockUpdate = buildModelLockUpdate(lockModel, cooldownMs);
 
   await updateProviderConnection(connectionId, {
     ...lockUpdate,

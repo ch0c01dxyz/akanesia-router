@@ -39,7 +39,6 @@ export default {
   models: [
     // Claude (messages)
     { id: "claude-fable-5", name: "Claude Fable 5", supportedFormats: ["claude"] },
-    { id: "claude-fable-5-1", name: "Claude Fable 5.1", supportedFormats: ["claude"] },
     { id: "claude-opus-5", name: "Claude Opus 5", supportedFormats: ["claude"] },
     { id: "claude-opus-4-8", name: "Claude Opus 4.8", supportedFormats: ["claude"] },
     { id: "claude-opus-4-7", name: "Claude Opus 4.7", supportedFormats: ["claude"] },
@@ -126,6 +125,9 @@ export default {
     // only so old configs don't break; prefer deepseek-v4.1-flash-free).
     { id: "deepseek-v4-flash-free", name: "DeepSeek V4 Flash Free", supportedFormats: ["openai"] },
     { id: "deepseek-v4.1-flash-free", name: "DeepSeek V4.1 Flash Free", supportedFormats: ["openai"] },
+    { id: "hy3-free", name: "Hy3 Free", supportedFormats: ["openai"] },
+    { id: "laguna-s-2.1-free", name: "Laguna S 2.1 Free", supportedFormats: ["openai"] },
+
     { id: "beam-free", name: "Beam Free", supportedFormats: ["openai"] },
     { id: "glm-5.3-flash-free", name: "GLM 5.3 Flash Free (Vision)", supportedFormats: ["openai"] },
     { id: "mimo-v2.6-flash-free", name: "MiMo V2.6 Flash Free", supportedFormats: ["openai"] },

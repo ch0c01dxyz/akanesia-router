@@ -2,6 +2,11 @@ export default {
   id: "synthetic",
   priority: 50,
   alias: "synthetic",
+  aliases: [
+    "syn",
+    "synthetic-new",
+  ],
+  uiAlias: "syn",
   display: {
     name: "Synthetic",
     icon: "smart_toy",
@@ -16,9 +21,17 @@ export default {
   authType: "apikey",
   transport: {
     baseUrl: "https://api.synthetic.new/openai/v1/chat/completions",
-    validateUrl: "https://api.synthetic.new/openai/v1/models",
+    // /openai/v1/models is public, so it cannot tell a bad key from a good one; quotas can.
+    validateUrl: "https://api.synthetic.new/v2/quotas",
+    usage: {
+      url: "https://api.synthetic.new/v2/quotas",
+    },
   },
   passthroughModels: true,
+  features: {
+    usage: true,
+    usageApikey: true,
+  },
   models: [
     {
       id: "hf:openai/gpt-oss-120b",

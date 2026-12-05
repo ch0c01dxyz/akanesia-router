@@ -100,7 +100,13 @@ export async function recordFailure({ connectionId, model, provider, status, err
   if (!connectionId || connectionId === "noauth") {
     return { errorClass: ERROR_CLASSES.IGNORED, retryable: true };
   }
-  const errorClass = classifyQuotaError(status, errorText);
+  // Settings dibaca sekali: dipakai klasifikasi (aturan error operator) dan
+  // threshold di bawah. Fail-open via safeGetSettings.
+  const settings = await safeGetSettings();
+  const errorClass = classifyQuotaError(status, errorText, {
+    provider,
+    operatorRules: settings?.providerErrorRules,
+  });
   const retryable = !NON_RETRYABLE_CLASSES.has(errorClass);
 
   // Kelas netral: tidak hitung, tidak masuk dashboard.
@@ -114,7 +120,7 @@ export async function recordFailure({ connectionId, model, provider, status, err
   entry.count += 1;
   counts.set(key, entry);
 
-  const threshold = clampQuotaFailureThreshold((await safeGetSettings())?.quotaFailureThreshold);
+  const threshold = clampQuotaFailureThreshold(settings?.quotaFailureThreshold);
 
   if (IMMEDIATE_CLASSES.has(errorClass) || entry.count >= threshold) {
     const repo = await loadRepo();
