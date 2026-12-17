@@ -51,6 +51,8 @@ const STRIP_RULES = [
   // 400 — both json_schema and json_object — while glm / kimi / mimo / minimax /
   // qwen / grok / gpt on the same relay accept it. Measured 2026-10-13.
   { provider: "opencode-go", match: /^deepseek/i, drop: ["response_format"] },
+  // The OpenCode Go upstream rejects stop sequences for Muse Ember 1.1 Free.
+  { provider: "opencode-go", match: /^muse-ember-1\.1-free(?:\([^()]+\))?$/i, drop: ["stop"] },
 ];
 
 // Test a rule's match (regex or predicate) against the model id.

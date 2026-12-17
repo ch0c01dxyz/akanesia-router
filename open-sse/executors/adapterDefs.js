@@ -13,6 +13,7 @@ export const ADAPTER_DEFS = {
   antigravity: { file: "./antigravity.js", exportName: "AntigravityExecutor", args: [] },
   agy: { file: "./antigravity.js", exportName: "AntigravityExecutor", args: ["agy"] },
   azure: { file: "./azure.js", exportName: "AzureExecutor", args: [] },
+  claude: { file: "./claude.js", exportName: "ClaudeExecutor", args: [] },
   "gemini-cli": { file: "./gemini-cli.js", exportName: "GeminiCLIExecutor", args: [] },
   github: { file: "./github.js", exportName: "GithubExecutor", args: [] },
   iflow: { file: "./iflow.js", exportName: "IFlowExecutor", args: [] },

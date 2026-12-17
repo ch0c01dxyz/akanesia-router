@@ -94,7 +94,7 @@ describe("resolveCommandCodeModels", () => {
     expect(result.models).toHaveLength(2);
     expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe(COMMANDCODE_MODELS_URL);
-    expect(calls[0].headers["x-command-code-version"]).toBe("0.25.7");
+    expect(calls[0].headers["x-command-code-version"]).toBe("1.96.1");
     expect(calls[0].headers["x-cli-environment"]).toBe("cli");
     expect(JSON.stringify(calls[0].headers)).not.toContain("user_");
   });
