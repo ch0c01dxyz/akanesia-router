@@ -677,7 +677,7 @@ const fmtK = (n) => {
 function getRouterModelStatus(routerModel, activeProviders) {
   const effectiveModel = (typeof routerModel === "string" && routerModel.trim())
     ? routerModel.trim()
-    : "nace/drex-max";
+    : "nace/drex-max-v2";
   const slashIdx = effectiveModel.indexOf("/");
   const prefix = slashIdx !== -1 ? effectiveModel.slice(0, slashIdx) : effectiveModel;
   const providerId = resolveProviderId(prefix);
@@ -791,7 +791,7 @@ function ComboCard({ combo, getCaps, comboByName = {}, activeProviders = [], cop
                     title="Pick the System One model that decides model routing"
                   >
                     <span className="material-symbols-outlined text-[13px]">psychology</span>
-                    <span className="truncate">{routerModel || "Auto — nace/drex-max"}</span>
+                    <span className="truncate">{routerModel || "Auto — nace/drex-max-v2-v2"}</span>
                   </button>
                   {routerStatus.ready ? (
                     <Badge variant="success" size="sm" dot>{routerStatus.label}</Badge>

@@ -41,7 +41,7 @@ async function seedComboWithStrategy(name) {
   const combo = await createCombo({ name, models: ["openai/gpt-5"] });
   memDb
     .prepare("INSERT INTO settings(id, data) VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data")
-    .run(JSON.stringify({ comboStrategies: { [name]: { fallbackStrategy: "smart", routerModel: "nace/drex-max" } } }));
+    .run(JSON.stringify({ comboStrategies: { [name]: { fallbackStrategy: "smart", routerModel: "nace/drex-max-v2" } } }));
   return combo;
 }
 
@@ -56,7 +56,7 @@ describe("rename combo memindahkan strategi", () => {
     const res = await PUT(req("PUT", { name: "beta" }), { params: Promise.resolve({ id: combo.id }) });
     expect(res.status).toBe(200);
     const strategies = (await getSettings()).comboStrategies;
-    expect(strategies.beta).toEqual({ fallbackStrategy: "smart", routerModel: "nace/drex-max" });
+    expect(strategies.beta).toEqual({ fallbackStrategy: "smart", routerModel: "nace/drex-max-v2" });
     expect(strategies.alpha).toBeUndefined();
   });
 });

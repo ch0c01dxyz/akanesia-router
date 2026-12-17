@@ -24,13 +24,13 @@ describe("combos portable export/import (secret-free)", () => {
   it("round-trip export -> import menghasilkan combo yang sama", () => {
     const exported = buildCombosExport(
       [{ name: "A", kind: "llm", models: ["a/m1", "b/m2"] }],
-      { A: { fallbackStrategy: "fallback", routerModel: "nace/drex-max" } }
+      { A: { fallbackStrategy: "fallback", routerModel: "nace/drex-max-v2" } }
     );
     const parsed = parseComboImportFile({ ...exported, mode: "merge" });
     expect(parsed.ok).toBe(true);
     expect(parsed.mode).toBe("merge");
     expect(parsed.combos).toEqual([
-      { name: "A", kind: "llm", models: ["a/m1", "b/m2"], strategy: { fallbackStrategy: "fallback", routerModel: "nace/drex-max" } },
+      { name: "A", kind: "llm", models: ["a/m1", "b/m2"], strategy: { fallbackStrategy: "fallback", routerModel: "nace/drex-max-v2" } },
     ]);
   });
 

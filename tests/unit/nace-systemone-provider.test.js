@@ -25,9 +25,9 @@ describe("Nace Drex System One provider", () => {
     expect(found.systemoneConfig?.baseUrl).toBe(NACE_URL);
   });
 
-  it("lists drex-max and drex-v2.0 as System One models", () => {
+  it("lists drex-max-v2, drex-max-v1.2 and drex-latest as System One models", () => {
     const kinds = Object.fromEntries(entry.models.map((m) => [m.id, m.kind]));
-    expect(kinds).toEqual({ "drex-max": "systemone", "drex-v2.0": "systemone" });
+    expect(kinds).toEqual({ "drex-max-v2": "systemone", "drex-max-v1.2": "systemone", "drex-latest": "systemone" });
   });
 
   it.each([
@@ -46,7 +46,7 @@ describe("handleSystemoneCore for nace", () => {
   // Shape documented at https://console.nace.ai/docs/drex/guides/drex-max: a score answer
   // carries `legend` as an array and every answer carries `confidence`.
   const upstreamReply = {
-    model: "drex-max",
+    model: "drex-max-v2",
     answers: {
       next: { type: "choice", choice: "E1", confidence: 0.9987, probabilities: { E1: 0.9991, E2: 0.0007 } },
       done: { type: "noul", noul: 0.0017 },
@@ -82,7 +82,7 @@ describe("handleSystemoneCore for nace", () => {
   }
 
   it("posts to console.nace.ai with Bearer auth", async () => {
-    const r = await call("drex-max", { apiKey: "nace_sk_test" });
+    const r = await call("drex-max-v2", { apiKey: "nace_sk_test" });
     expect(r.result.success).toBe(true);
     expect(r.url).toBe(NACE_URL);
     expect(r.headers.Authorization).toBe("Bearer nace_sk_test");
@@ -93,23 +93,23 @@ describe("handleSystemoneCore for nace", () => {
   });
 
   it("forwards the model id, state, questions and top-level images array untouched", async () => {
-    const r = await call("drex-max", { apiKey: "k" });
-    expect(r.sent).toEqual({ ...body, model: "drex-max" });
+    const r = await call("drex-max-v2", { apiKey: "k" });
+    expect(r.sent).toEqual({ ...body, model: "drex-max-v2" });
   });
 
-  it("keeps drex-v2.0 as the upstream model id", async () => {
-    const r = await call("drex-v2.0", { apiKey: "k" });
-    expect(r.sent.model).toBe("drex-v2.0");
+  it("keeps drex-max-v1.2 as the upstream model id", async () => {
+    const r = await call("drex-max-v1.2", { apiKey: "k" });
+    expect(r.sent.model).toBe("drex-max-v1.2");
   });
 
   it("returns the Drex reply unchanged (array legend, confidence) and maps usage", async () => {
-    const r = await call("drex-max", { apiKey: "k" });
+    const r = await call("drex-max-v2", { apiKey: "k" });
     expect(await r.result.response.json()).toEqual(upstreamReply);
     expect(r.result.usage).toEqual({ prompt_tokens: 307, completion_tokens: 311 });
   });
 
   it("uses a saved host override joined with the registry path", async () => {
-    const r = await call("drex-max", { apiKey: "k", providerSpecificData: { baseUrl: "https://gateway.example/v1" } });
+    const r = await call("drex-max-v2", { apiKey: "k", providerSpecificData: { baseUrl: "https://gateway.example/v1" } });
     expect(r.url).toBe("https://gateway.example/v1/systemone");
   });
 });

@@ -21,7 +21,7 @@ describe("GET /v1/models/systemone", () => {
 
   it("lists decisions-capable models through the systemone kind filter", async () => {
     const systemoneModels = [
-      { id: "nace/drex-max", object: "model", owned_by: "nace" },
+      { id: "nace/drex-max-v2", object: "model", owned_by: "nace" },
       { id: "v1m/v1m-decision-engine", object: "model", owned_by: "v1m" },
     ];
     mocks.buildModelsList.mockResolvedValue(systemoneModels);

@@ -2,11 +2,10 @@
 // Same request/response as the other /v1/systemone lanes: a state plus typed questions
 // (noul / choice / score) in, calibrated probabilities out. The lane forwards the body and
 // the JSON reply untouched, so a score answer's `legend` array and every `confidence` reach
-// the client as Drex returns them. drex-max also reads a top-level `images` array (PNG, JPEG,
-// WebP; up to 8 per request, inline base64/data URL or an uploaded workspace file); the
-// text-only models answer 422 when that array is non-empty, so no image rewriting is done
-// here. Catalog verified live 2026-10-26 via GET https://console.nace.ai/v1/models.
-// Docs: https://console.nace.ai/docs/drex/guides/drex-max
+// the client as Drex returns them; no image rewriting is done here. Catalog per official
+// docs 2026-12-17: drex-max-v2 + drex-max-v1.2 active, drex-latest aliases drex-max-v2;
+// drex-max / drex-v2.0 retired (served by drex-max-v1.2 upstream).
+// Docs: https://console.nace.ai/docs/drex/reference/models
 export default {
   id: "nace",
   priority: 48,
@@ -20,15 +19,16 @@ export default {
     textIcon: "DX",
     website: "https://console.nace.ai",
     notice: {
-      text: "Drex decision models on the System One protocol (noul / choice / score questions, calibrated probabilities). drex-max also accepts a top-level `images` array; drex-v2.0 is text-only. Paste a console.nace.ai API key (sent as a Bearer <redacted>).",
+      text: "Drex decision models on the System One protocol (noul / choice / score questions, calibrated probabilities). drex-latest follows the newest Drex Max. Paste a console.nace.ai API key.",
       apiKeyUrl: "https://console.nace.ai/dashboard/api-keys",
     },
   },
   category: "apikey",
   authType: "apikey",
   models: [
-    { id: "drex-max", name: "Drex Max", kind: "systemone" },
-    { id: "drex-v2.0", name: "Drex 2.0", kind: "systemone" },
+    { id: "drex-max-v2", name: "Drex Max v2", kind: "systemone" },
+    { id: "drex-max-v1.2", name: "Drex Max v1.2", kind: "systemone" },
+    { id: "drex-latest", name: "Drex Latest", kind: "systemone" },
   ],
   serviceKinds: ["systemone"],
   systemoneConfig: {

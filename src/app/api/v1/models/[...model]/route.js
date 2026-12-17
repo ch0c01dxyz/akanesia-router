@@ -9,7 +9,7 @@ const KIND_SLUG_MAP = {
   "embedding": ["embedding"],
   "image-to-text": ["imageToText"],
   "web": ["webSearch", "webFetch"],
-  // Decisions-capable (System One) models, e.g. nace/drex-max, v1m-decision-engine.
+  // Decisions-capable (System One) models, e.g. nace/drex-max-v2, v1m-decision-engine.
   "systemone": ["systemone"],
 };
 
