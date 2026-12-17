@@ -6,11 +6,14 @@
 //   3. PATTERN_CAPABILITIES                     — glob match, ordered specific -> generic
 //   4. DEFAULT_CAPABILITIES                     — safe floor (always returned)
 //
-// Dua lapisan tambahan kemudian menyempurnakan hasil:
+// Tiga lapisan tambahan kemudian menyempurnakan hasil:
 //   • katalog yang tersinkron — modalities per model, limit per provider
 //     + model, di-refresh dari models.dev di background. Modul ini membaca file,
 //     jadi server memasangnya via setCatalogSource(); modul ini tetap bebas
 //     node:fs karena dashboard juga me-bundle-nya ke browser.
+//   • caps yang dideklarasikan user untuk custom model — "Add custom model"
+//     menyimpan checkbox per capability di samping modelnya. Datanya di
+//     database, jadi server memasang reader-nya via setCustomCapsSource().
 //   • visionPatterns.js — deteksi vision berbasis nama, pilihan terakhir agar model
 //     yang belum terkatalog tetap bisa menerima gambar.
 // Modalitas hanya bisa menyalakan capability (ON). Limit dari katalog menimpa
@@ -425,6 +428,10 @@ export const PROVIDER_CAPABILITIES = {
     "qwen3.7-plus":      { vision: true, reasoning: true, thinkingFormat: "qwen", contextWindow: 1000000, maxOutput: 131072 },
     "deepseek-v4-pro-0813": { reasoning: true, thinkingFormat: "deepseek", thinkingEffortSupported: true, contextWindow: 1000000, maxOutput: 393216 },
   },
+  // MiniMax direct API-key (global; CN berbagi tabel yang sama di bawah).
+  minimax: {
+    "MiniMax-M4": { tools: true, vision: true, reasoning: true, thinkingFormat: "claude-adaptive", thinkingCanDisable: false, contextWindow: 1000000, maxOutput: 262144 },
+  },
   // MiniMax Code (mcode) credits lane — Anthropic messages on mavis; thinking
   // is adaptive effort via output_config (claude-adaptive). Limits from
   // magpie's minimax plugin static catalog (live probes pending). M2.7 pair
@@ -455,6 +462,7 @@ PROVIDER_CAPABILITIES.cx = PROVIDER_CAPABILITIES.codex;
 PROVIDER_CAPABILITIES.dv = PROVIDER_CAPABILITIES["devin-cli"];
 PROVIDER_CAPABILITIES.devin = PROVIDER_CAPABILITIES["devin-cli"];
 // The global mcode site serves the same catalog — share the capability table.
+PROVIDER_CAPABILITIES["minimax-cn"] = PROVIDER_CAPABILITIES.minimax;
 PROVIDER_CAPABILITIES["minimax-code-global"] = PROVIDER_CAPABILITIES["minimax-code"];
 // SenseNova intl: limits from token.sensenova.ai/v1/models (context_length 262144,
 // max_output_length 65536, text+image in, reasoning) — below the CN 1M window, so
@@ -741,7 +749,26 @@ function getCatalogSource() {
   return globalThis.__9rCatalogSource || null;
 }
 
-// Apply the synced catalog + name heuristic on top of a table-resolved result.
+// Caps deklarasi user untuk custom model memakai susunan yang sama, dengan
+// alasan yang sama: reader-nya menyentuh database, yang tidak bisa diakses browser.
+let customCapsSource = null;
+
+/**
+ * Install the custom-model declared-caps reader (server only).
+ * @param {{ getDeclaredCaps: (provider: string, model: string) => object|null } | null} source
+ */
+export function setCustomCapsSource(source) {
+  customCapsSource = source;
+  if (typeof globalThis !== "undefined") globalThis.__9rCustomCapsSource = source;
+}
+
+function getCustomCapsSource() {
+  if (typeof globalThis === "undefined") return customCapsSource;
+  return globalThis.__9rCustomCapsSource || null;
+}
+
+// Apply the synced catalog, the declared caps and the name heuristic on top of
+// a table-resolved result.
 // Strictly additive: a capability already true stays true, and a false one only
 // flips when an outside source positively declares support.
 function refine(base, provider, model) {
@@ -760,6 +787,17 @@ function refine(base, provider, model) {
     if (limits) {
       if (limits.contextWindow > 0) result.contextWindow = limits.contextWindow;
       if (limits.maxOutput > 0) result.maxOutput = limits.maxOutput;
+    }
+  }
+
+  // Id custom model tidak mengatakan apa-apa soal yang diterima endpoint-nya.
+  // Yang dicentang user hanya pernah menyalakan capability: true eksplisit
+  // adalah deklarasinya, dan hanya boolean yang sudah ada di hasil yang bisa
+  // berubah — deklarasi tidak bisa menambah key atau mengubah limit.
+  const declared = getCustomCapsSource()?.getDeclaredCaps(provider, model);
+  if (declared) {
+    for (const key of Object.keys(declared)) {
+      if (typeof result[key] === "boolean") result[key] = true;
     }
   }
 

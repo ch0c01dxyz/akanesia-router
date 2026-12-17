@@ -32,6 +32,8 @@ import glm from "./glm.js";
 import minimaxCode from "./minimax-code.js";
 import minimaxCodeGlobal from "./minimax-code-global.js";
 import nous from "./nous.js";
+import opencodeConsole from "./opencode-console.js";
+import opendesign from "./opendesign.js";
 
 // Provider configurations
 const PROVIDERS = {
@@ -63,6 +65,10 @@ const PROVIDERS = {
   "minimax-code": minimaxCode,
   "minimax-code-global": minimaxCodeGlobal,
   nous,
+  // Go dan Zen ditagih lewat akun OpenCode Console yang sama.
+  "opencode-go": opencodeConsole,
+  "opencode-zen": opencodeConsole,
+  "opendesign-go": opendesign,
 };
 
 export { PROVIDERS };
@@ -217,13 +223,21 @@ export async function pollForToken(providerName, deviceCode, codeVerifier, extra
         return {
           success: false,
           error: result.data.error || 'no_access_token',
-          errorDescription: result.data.error_description || result.data.message || 'No access token received'
+          errorDescription: result.data.error_description || result.data.message || 'No access token received',
+          // Provider dapat menandai jawaban sebagai tidak bisa dipulihkan
+          // (mis. kredensial untuk polling sudah hilang); klien berhenti.
+          ...(result.fatal ? { fatal: true } : {})
         };
       }
     }
   }
 
-  return { success: false, error: result.data.error, errorDescription: result.data.error_description };
+  return {
+    success: false,
+    error: result.data.error,
+    errorDescription: result.data.error_description,
+    ...(result.fatal ? { fatal: true } : {})
+  };
 }
 
 // Run-once guard across the process lifetime

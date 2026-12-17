@@ -113,3 +113,16 @@ export const GOOGLE_OAUTH_CLIENT = {
   clientId: "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com",
   clientSecret: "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"
 };
+
+// OpenCode Console device sign-in — akun di balik billing OpenCode Go dan Zen.
+// Public device-flow client id yang dipakai CLI dan aplikasi desktop resmi.
+export const OPENCODE_CONSOLE_OAUTH = {
+  clientId: "opencode-cli",
+  server: "https://opencode.ai/console",
+  deviceCodeUrl: "https://opencode.ai/console/auth/device/code",
+  tokenUrl: "https://opencode.ai/console/auth/device/token",
+  refreshUrl: "https://opencode.ai/console/auth/device/token",
+  refresh: { encoding: "json" },
+  refreshLeadMs: 5 * 60 * 1000,
+  userAgent: "opencode/1.18.31"
+};

@@ -554,8 +554,9 @@ export function hoistToolResultImages(body) {
 }
 
 export function prepareClaudeRequest(body, provider = null, apiKey = null, connectionId = null, rawHeaders = null, sessionId = null) {
-  // quirk: MiniMax's Claude-compatible endpoint rejects Anthropic's output_config (400 invalid params)
-  if (PROVIDERS[provider]?.quirks?.dropOutputConfig) {
+  // Model MiniMax lama menolak output_config (400 invalid params), sedangkan
+  // M4 menerima output_config.effort.
+  if (PROVIDERS[provider]?.quirks?.dropOutputConfig && body.model !== "MiniMax-M4") {
     delete body.output_config;
   }
 

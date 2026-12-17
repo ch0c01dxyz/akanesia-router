@@ -8,6 +8,15 @@
 import crypto from "crypto";
 import { v5 as uuidv5 } from "uuid";
 
+// Token sesi IDE yang masih terenkripsi safeStorage (belum didekripsi) tidak
+// boleh dikirim sebagai Bearer — guard di-inline di sini karena
+// cursorSession.js upstream (refresh/DPoP) tidak di-port.
+export const CURSOR_SAFE_STORAGE_PREFIX = "cursor-safe-storage:v1:";
+
+export function isEncryptedCursorSecret(value) {
+  return typeof value === "string" && value.startsWith(CURSOR_SAFE_STORAGE_PREFIX);
+}
+
 /**
  * Generate SHA-256 hash like generateHashed64Hex
  * @param {string} input - Input string
@@ -93,6 +102,9 @@ export function generateCursorChecksum(machineId) {
  * @returns {Object} - Headers object
  */
 export function buildCursorHeaders(accessToken, machineId = null, ghostMode = true) {
+  if (isEncryptedCursorSecret(accessToken)) {
+    throw new Error("Token akses Cursor masih terenkripsi saat tersimpan (cursor-safe-storage). Impor sesi yang sudah didekripsi.");
+  }
   // Clean token if it has prefix
   const cleanToken = accessToken.includes("::")
     ? accessToken.split("::")[1]

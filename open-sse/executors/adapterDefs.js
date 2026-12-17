@@ -21,6 +21,8 @@ export const ADAPTER_DEFS = {
   "qoder-cn": { file: "./qoder.js", exportName: "QoderExecutor", args: ["qoder-cn"] },
   kiro: { file: "./kiro.js", exportName: "KiroExecutor", args: [] },
   kimchi: { file: "./kimchi.js", exportName: "KimchiExecutor", args: [] },
+  kimi: { file: "./kimi.js", exportName: "KimiExecutor", args: [] },
+  mistral: { file: "./mistral.js", exportName: "MistralExecutor", args: [] },
   codex: { file: "./codex.js", exportName: "CodexExecutor", args: [] },
   cursor: { file: "./cursor.js", exportName: "CursorExecutor", args: [] },
   cu: { file: "./cursor.js", exportName: "CursorExecutor", args: [] },

@@ -73,6 +73,18 @@ export const ADAPTER_MANIFEST = {
     "args": [],
     "specialized": true
   },
+  "kimi": {
+    "file": "./kimi.js",
+    "exportName": "KimiExecutor",
+    "args": [],
+    "specialized": true
+  },
+  "mistral": {
+    "file": "./mistral.js",
+    "exportName": "MistralExecutor",
+    "args": [],
+    "specialized": true
+  },
   "codex": {
     "file": "./codex.js",
     "exportName": "CodexExecutor",
@@ -903,6 +915,14 @@ export const ADAPTER_MANIFEST = {
     ],
     "specialized": false
   },
+  "desearch": {
+    "file": "./default.js",
+    "exportName": "DefaultExecutor",
+    "args": [
+      "desearch"
+    ],
+    "specialized": false
+  },
   "devin-cli-agentic": {
     "file": "./default.js",
     "exportName": "DefaultExecutor",
@@ -1463,14 +1483,6 @@ export const ADAPTER_MANIFEST = {
     ],
     "specialized": false
   },
-  "kimi": {
-    "file": "./default.js",
-    "exportName": "DefaultExecutor",
-    "args": [
-      "kimi"
-    ],
-    "specialized": false
-  },
   "lambda-ai": {
     "file": "./default.js",
     "exportName": "DefaultExecutor",
@@ -1636,14 +1648,6 @@ export const ADAPTER_MANIFEST = {
     "exportName": "DefaultExecutor",
     "args": [
       "minimax"
-    ],
-    "specialized": false
-  },
-  "mistral": {
-    "file": "./default.js",
-    "exportName": "DefaultExecutor",
-    "args": [
-      "mistral"
     ],
     "specialized": false
   },
@@ -2784,5 +2788,5 @@ export const ADAPTER_MANIFEST = {
     "specialized": false
   }
 };
-export const ADAPTER_IDS = ["adapta-web","agentrouter","agnes","agy","ai21","aihorde","aimlapi","ainative","ainetcafe","aion","alibaba","alicode","alicode-intl","alims-intl","alitp-intl","ant-ling","anthropic","antigravity","anyapi","api-airforce","apmix","arcee-ai","assemblyai","atria","auggie","auriko","aws-polly","azure","bai","baichuan","baidu","bailian-coding-plan","baseten","bazaarlink","beatapi","bedrock","bedrock-xai","bigmodel","black-forest-labs","blackbox","bluesminds","br","brave-search","brx","byteplus","bytez","cartesia","cerebras","charm-hyper","chat-oripe","chatanywhere","chatgpt-web","chatgpt-web-codex","cheaperinference","chenzk","chutes","claude","cline","clinepass","cloudcode-one","cloudflare-ai","cloudflare-playground","clova-studio","codebuddy-cn","codebuddy-intl","codestral","codex","codex-app-server","cohere","comfyui","command-code","commandcode","conol-web","copilot-m365-web","copilot-web","coqui","coze","crof","cu","cua","cursor","cursor-api","dahl","daoxe","databricks","deepai","deepgram","deepinfra","deeprelay","deepseek","demonroute","devin-cli-agentic","devin-desktop","dgrid","dify","digitalocean","dit","doubao","duckduckgo-web","dxnt","edge-tts","electronhub","elevenlabs","eurouter","exa","factory","fal-ai","fastrouter","featherless","featherless-ai","firecrawl","fireworks","fish-audio","free-ai","freeaiapikey","freebuff","freeinference","freemodel-dev","freetheai","friendliai","g4f-gemini","g4f-groq","g4f-nvidia","g4f-ollama","g4f-pollinations","galadriel","gb","gcli","gemini","gemini-cli","ghe-copilot","gigachat","gisoo","github","gitlab","gitlawb","glm","glm-cn","glmt","google-pse","google-tts","greenpt","grok-cli","grok-web","groq","haiper","hcnsec","helixmind","helyxai","heroku","huggingchat","huggingface","hyperagent","hyperbolic","ideogram","iflow","iflytek","inception","inference-net","inner-ai","internlm","inworld","jina-ai","jina-reader","kenari","kie","kilo-gateway","kilocode","kimchi","kimi","kimi-coding","kimi-coding-apikey","kiro","lambda-ai","leonardo","linkup","liquid","literouter","llamagate","llm-kiwi","llm7","llmgateway","lmarena","local-device","logfare","longcat","lyceum","magnific","maritalk","maxai","meganova-ai","meta-llama","mimo-free","minimax","minimax-cn","minimax-code","minimax-code-global","mistral","mixlayer","mlx-gemma","mmf","mnn-ai","modal","modelscope","monsterapi","moonshot","morph","muse","muse-code","muse-spark-web","nace","naga-ac","naga-ai","nan","nanobanana","nanogpt","nara","navy","nebius","nimble-search","nlpcloud","notion-web","nous","novita","nscale","nube","nvidia","ofoxai","ollama","ollama-cloud","ollama-local","ollama-search","oneminai","onomeo","openadapter","openai","opencode","opencode-go","opencode-zen","opendesign-go","openference","openference-api","openrouter","openvecta","opper","orcarouter","ovhcloud","perplexity","perplexity-agent","perplexity-web","pioneer","plamo","playht","poe","poixe-ai","pollinations","poolside","predibase","promptql","publicai","qianfan","qiniu","qoder","qoder-cn","qwen-cloud","qwen-cloud-token-plan","qwencloud","recraft","regolo","reka","requesty","routeway","runcrate","runwayml","sambanova","sarvam","scaleway","sdwebui","sealion","searchapi","searxng","seekai","segmind","selfhosted-embedding","selfhosted-stt","selfhosted-tts","sensenova","sensenova-intl","serper","siliconflow","snowflake","sparkdesk","speka","stability-ai","stepfun","sumopod","synthetic","t3-web","tabitoken","tavily","tencent","tencent-aistudio-web","tinycms-web","tinyfish","together","token-kiosk","tokenharbor","tokenmarket","tokenreply","tokenrouter","topaz","tortoise","typhoon","uc","uc-direct","udio","uncloseai","unifically","unorouter","upstage","v0-vercel","v1m","venice","veoaifree-web","vercel-ai-gateway","vertex","vertex-partner","void-ai","volcengine","volcengine-agent-plan","volcengine-ark","volcengine-coding-plan","voyage-ai","wafer","wandb","writer","x5lab","xai","xiaomi-mimo","xiaomi-mimo-token-plan","xiaomi-tokenplan","xkiro","xquik","y-api","yi","yolo-auto","youcom","yuanbao-web","zai","zai-web","zcode","zed","zed-hosted","zenmux","zenmux-free","zerolimitai","zylo-api"];
-export const ADAPTER_FILES = ["./antigravity.js","./auggie.js","./azure.js","./bedrock.js","./cheaperinference.js","./claude.js","./clova-studio.js","./codebuddy-cn.js","./codebuddy-intl.js","./codex.js","./commandcode.js","./cursor.js","./default.js","./freebuff.js","./gemini-cli.js","./ghe-copilot.js","./github.js","./grok-cli.js","./grok-web.js","./iflow.js","./kimchi.js","./kiro.js","./mimo-free.js","./minimax-code.js","./moonshot.js","./ollama-local.js","./opencode-bridge.js","./opencode-go.js","./opencode-zen.js","./perplexity-web.js","./pollinations.js","./qoder.js","./vertex.js","./xiaomi-mimo.js","./xiaomi-tokenplan.js","./zed.js","./zenmux-free.js"];
+export const ADAPTER_IDS = ["adapta-web","agentrouter","agnes","agy","ai21","aihorde","aimlapi","ainative","ainetcafe","aion","alibaba","alicode","alicode-intl","alims-intl","alitp-intl","ant-ling","anthropic","antigravity","anyapi","api-airforce","apmix","arcee-ai","assemblyai","atria","auggie","auriko","aws-polly","azure","bai","baichuan","baidu","bailian-coding-plan","baseten","bazaarlink","beatapi","bedrock","bedrock-xai","bigmodel","black-forest-labs","blackbox","bluesminds","br","brave-search","brx","byteplus","bytez","cartesia","cerebras","charm-hyper","chat-oripe","chatanywhere","chatgpt-web","chatgpt-web-codex","cheaperinference","chenzk","chutes","claude","cline","clinepass","cloudcode-one","cloudflare-ai","cloudflare-playground","clova-studio","codebuddy-cn","codebuddy-intl","codestral","codex","codex-app-server","cohere","comfyui","command-code","commandcode","conol-web","copilot-m365-web","copilot-web","coqui","coze","crof","cu","cua","cursor","cursor-api","dahl","daoxe","databricks","deepai","deepgram","deepinfra","deeprelay","deepseek","demonroute","desearch","devin-cli-agentic","devin-desktop","dgrid","dify","digitalocean","dit","doubao","duckduckgo-web","dxnt","edge-tts","electronhub","elevenlabs","eurouter","exa","factory","fal-ai","fastrouter","featherless","featherless-ai","firecrawl","fireworks","fish-audio","free-ai","freeaiapikey","freebuff","freeinference","freemodel-dev","freetheai","friendliai","g4f-gemini","g4f-groq","g4f-nvidia","g4f-ollama","g4f-pollinations","galadriel","gb","gcli","gemini","gemini-cli","ghe-copilot","gigachat","gisoo","github","gitlab","gitlawb","glm","glm-cn","glmt","google-pse","google-tts","greenpt","grok-cli","grok-web","groq","haiper","hcnsec","helixmind","helyxai","heroku","huggingchat","huggingface","hyperagent","hyperbolic","ideogram","iflow","iflytek","inception","inference-net","inner-ai","internlm","inworld","jina-ai","jina-reader","kenari","kie","kilo-gateway","kilocode","kimchi","kimi","kimi-coding","kimi-coding-apikey","kiro","lambda-ai","leonardo","linkup","liquid","literouter","llamagate","llm-kiwi","llm7","llmgateway","lmarena","local-device","logfare","longcat","lyceum","magnific","maritalk","maxai","meganova-ai","meta-llama","mimo-free","minimax","minimax-cn","minimax-code","minimax-code-global","mistral","mixlayer","mlx-gemma","mmf","mnn-ai","modal","modelscope","monsterapi","moonshot","morph","muse","muse-code","muse-spark-web","nace","naga-ac","naga-ai","nan","nanobanana","nanogpt","nara","navy","nebius","nimble-search","nlpcloud","notion-web","nous","novita","nscale","nube","nvidia","ofoxai","ollama","ollama-cloud","ollama-local","ollama-search","oneminai","onomeo","openadapter","openai","opencode","opencode-go","opencode-zen","opendesign-go","openference","openference-api","openrouter","openvecta","opper","orcarouter","ovhcloud","perplexity","perplexity-agent","perplexity-web","pioneer","plamo","playht","poe","poixe-ai","pollinations","poolside","predibase","promptql","publicai","qianfan","qiniu","qoder","qoder-cn","qwen-cloud","qwen-cloud-token-plan","qwencloud","recraft","regolo","reka","requesty","routeway","runcrate","runwayml","sambanova","sarvam","scaleway","sdwebui","sealion","searchapi","searxng","seekai","segmind","selfhosted-embedding","selfhosted-stt","selfhosted-tts","sensenova","sensenova-intl","serper","siliconflow","snowflake","sparkdesk","speka","stability-ai","stepfun","sumopod","synthetic","t3-web","tabitoken","tavily","tencent","tencent-aistudio-web","tinycms-web","tinyfish","together","token-kiosk","tokenharbor","tokenmarket","tokenreply","tokenrouter","topaz","tortoise","typhoon","uc","uc-direct","udio","uncloseai","unifically","unorouter","upstage","v0-vercel","v1m","venice","veoaifree-web","vercel-ai-gateway","vertex","vertex-partner","void-ai","volcengine","volcengine-agent-plan","volcengine-ark","volcengine-coding-plan","voyage-ai","wafer","wandb","writer","x5lab","xai","xiaomi-mimo","xiaomi-mimo-token-plan","xiaomi-tokenplan","xkiro","xquik","y-api","yi","yolo-auto","youcom","yuanbao-web","zai","zai-web","zcode","zed","zed-hosted","zenmux","zenmux-free","zerolimitai","zylo-api"];
+export const ADAPTER_FILES = ["./antigravity.js","./auggie.js","./azure.js","./bedrock.js","./cheaperinference.js","./claude.js","./clova-studio.js","./codebuddy-cn.js","./codebuddy-intl.js","./codex.js","./commandcode.js","./cursor.js","./default.js","./freebuff.js","./gemini-cli.js","./ghe-copilot.js","./github.js","./grok-cli.js","./grok-web.js","./iflow.js","./kimchi.js","./kimi.js","./kiro.js","./mimo-free.js","./minimax-code.js","./mistral.js","./moonshot.js","./ollama-local.js","./opencode-bridge.js","./opencode-go.js","./opencode-zen.js","./perplexity-web.js","./pollinations.js","./qoder.js","./vertex.js","./xiaomi-mimo.js","./xiaomi-tokenplan.js","./zed.js","./zenmux-free.js"];

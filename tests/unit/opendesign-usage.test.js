@@ -124,6 +124,15 @@ describe("opendesign-go registry usage flags", () => {
     expect(PROVIDERS["opendesign-go"].timeoutMs).toBe(180000);
     expect(PROVIDERS["opendesign-go"].retry).toEqual({ 502: { attempts: 1, delayMs: 2000 } });
   });
+
+  it("lifts the chat lane's OpenRouter-style reasoning alias", () => {
+    // /v1/chat/completions men-stream thinking sebagai `delta.reasoning`, bukan
+    // `reasoning_content` (live-probed 2026-12-09 di deepseek-v4.1-flash);
+    // /v1/responses mengembalikan item reasoning native. stream.js hanya
+    // mengangkat alias untuk provider yang opt-in, jadi klien OpenAI-shaped
+    // mendapat blok thinking di kedua jalur hanya dengan quirk ini.
+    expect(PROVIDERS["opendesign-go"].quirks?.reasoningAliasFields).toBe(true);
+  });
 });
 
 describe("getUsageForProvider(opendesign-go)", () => {

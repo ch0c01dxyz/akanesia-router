@@ -295,6 +295,9 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
         "muse",
         "glm",
         "nous",
+        "opencode-go",
+        "opencode-zen",
+        "opendesign-go",
       ];
       if (deviceCodeProviders.includes(provider)) {
         setIsDeviceCode(true);
@@ -339,6 +342,8 @@ export default function OAuthModal({ isOpen, provider, providerInfo, onSuccess, 
           ? { _kimiDeviceId: data._kimiDeviceId }
           : provider === "glm"
           ? { _zcodePollToken: data._zcodePollToken }
+          : provider === "opendesign-go"
+          ? { _deviceSecret: data._deviceSecret }
           : null;
         startPolling(
           data.device_code,

@@ -26,15 +26,19 @@ export default {
     textIcon: "OD",
     website: "https://go.open-design.ai",
     notice: {
-      text: "OpenDesign Go subscription (Go: $8 first month, then $10/mo). One key reaches DeepSeek, GLM, Kimi, MiMo, Qwen, GPT, Claude, Gemini and Grok over the OpenAI, Anthropic and Responses wires.",
+      text: "Langganan OpenDesign Go (Go: $8 bulan pertama, lalu $10/bln). Masuk sekali untuk mendapatkan key runtime dan key kuota, atau tempel API key. Satu key menjangkau DeepSeek, GLM, Kimi, MiMo, Qwen, GPT, Claude, Gemini, dan Grok lewat jalur OpenAI, Anthropic, dan Responses.",
       apiKeyUrl: "https://open-design.ai/cloud/api-keys",
     },
   },
   category: "apikey",
   authType: "apikey",
   authModes: [
+    "oauth",
     "apikey",
   ],
+  // Device sign-in satu-satunya cara memperoleh control-plane key: ia
+  // mengembalikan runtime key (trafik model) sekaligus control key (kuota).
+  hasOAuth: true,
   transport: {
     baseUrl: "https://amr-link.open-design.ai/v1/chat/completions",
     validateUrl: "https://amr-link.open-design.ai/v1/models",
@@ -42,6 +46,15 @@ export default {
       combined: true,
       header: "Authorization",
       scheme: "bearer",
+    },
+    quirks: {
+      // Jalur chat men-stream thinking dengan alias gaya OpenRouter
+      // `delta.reasoning` (terverifikasi live 2026-12-09 di deepseek-v4.1-flash:
+      // 9 chunk reasoning, 0 reasoning_content), sedangkan /v1/responses
+      // mengembalikan item reasoning native. Tanpa lift ini, klien OpenAI
+      // passthrough tidak melihat blok thinking di jalur chat. Aditif dan
+      // no-op bila upstream sudah mengirim reasoning_content.
+      reasoningAliasFields: true,
     },
     // Time-to-headers grows with prompt size: measured 2s (empty), 7s (150 KB), 11–37s
     // (800 KB / 262 tools), and 20–55s TTFT on live ~400k-token cached sessions. The global
@@ -58,6 +71,30 @@ export default {
   features: {
     usage: true,
     usageApikey: true,
+  },
+  // Kuota ada di control plane dan butuh kredensial kedua yang write-only:
+  // runtime key sk-amr tidak bisa membacanya. Dideklarasikan di sini agar
+  // kartu kuota bisa merender field tanpa cabang khusus provider di UI.
+  usageCredential: {
+    title: "Control Key",
+    prompt: "Kuota membutuhkan Control Key (vela_ctrl_...), yang tidak pernah ditampilkan konsol web. Masuk di halaman provider untuk mendapatkannya otomatis, atau tempel key yang sudah Anda punya.",
+    helpUrl: "/dashboard/providers/opendesign-go",
+    helpLabel: "Buka halaman provider untuk masuk",
+    fields: [
+      {
+        key: "opendesignControlKey",
+        label: "Control Key",
+        placeholder: "vela_ctrl_...",
+        secret: true,
+        required: true,
+      },
+      {
+        key: "opendesignWorkspaceId",
+        label: "Workspace ID",
+        placeholder: "c9cvnjeqq8watiii2r7p3k6g",
+        hint: "Opsional. Hanya perlu bila Control Key ini bisa melihat lebih dari satu workspace.",
+      },
+    ],
   },
   // Multi-endpoint: match the client's sourceFormat so no lossy translation runs.
   // No per-model `supportedFormats`: the vendor documents all three tabs (Codex →

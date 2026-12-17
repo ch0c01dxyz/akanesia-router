@@ -211,6 +211,9 @@ export const WINDSURF_CONFIG = {
 // business JWT dan akhirnya long-lived coding-plan API key (tanpa refresh grant).
 export const GLM_OAUTH_CONFIG = { ...PROVIDER_OAUTH["glm"] };
 
+// OpenCode Console device sign-in — dipakai bersama OpenCode Go dan OpenCode Zen.
+export const OPENCODE_CONSOLE_CONFIG = { ...PROVIDER_OAUTH["opencode-go"] };
+
 // Zed hosted LLM aggregator — RSA keypair native-app auth (NOT OAuth).
 // Client generates ephemeral RSA-2048 keypair; user signs in at zed.dev/native_app_signin;
 // Zed redirects to local callback with access_token RSA-encrypted against our public key.

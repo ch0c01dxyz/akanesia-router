@@ -72,18 +72,21 @@ export async function handleStt(request) {
 
   // noAuth providers
   if (!CREDENTIALED_PROVIDERS.has(provider)) {
-    const result = await handleSttCore({ provider, model, formData, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport });
+    const result = await handleSttCore({ provider, model, formData, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport, signal: request.signal });
     if (result.success) return result.response;
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "STT failed");
   }
 
   // Credentialed — fallback loop
   const excludeConnectionIds = new Set();
+  const isXai = provider === "xai";
   let lastError = null;
   let lastStatus = null;
 
   while (true) {
-    const credentials = await getProviderCredentials(provider, excludeConnectionIds, model);
+    const credentials = isXai
+      ? await getProviderCredentials(provider, excludeConnectionIds, model, { authType: "apikey" })
+      : await getProviderCredentials(provider, excludeConnectionIds, model);
 
     if (!credentials || credentials.allRateLimited) {
       if (credentials?.allRateLimited) {
@@ -97,9 +100,25 @@ export async function handleStt(request) {
 
     log.info("AUTH", `\x1b[32mUsing ${provider} account: ${credentials.connectionName}\x1b[0m`);
 
-    const result = await handleSttCore({ provider, model, formData, credentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport });
+    const psd = credentials.providerSpecificData || {};
+    const proxyOptions = {
+      connectionProxyEnabled: psd.connectionProxyEnabled === true,
+      connectionProxyUrl: psd.connectionProxyUrl || "",
+      connectionNoProxy: psd.connectionNoProxy || "",
+      vercelRelayUrl: psd.vercelRelayUrl || "",
+      strictProxy: psd.connectionProxyStrict === true,
+      proxyPoolId: psd.connectionProxyPoolId || "",
+      proxyConfigError: psd.connectionProxyConfigError || "",
+    };
+    const result = await handleSttCore({ provider, model, formData, credentials, sttConfig: AI_PROVIDERS[provider]?.sttConfig, transport: modelTransport, signal: request.signal, proxyOptions });
 
     if (result.success) return result.response;
+
+    // Error permintaan klien xAI bukan kegagalan akun: jangan tandai akun
+    // unavailable / fallback ke akun lain untuk request yang sama-sama invalid.
+    if (isXai && [400, 413, 415, 422, 504].includes(result.status)) {
+      return result.response || errorResponse(result.status, result.error);
+    }
 
     const { shouldFallback } = await markAccountUnavailable(credentials.connectionId, result.status, result.error, provider, model);
     if (shouldFallback) {

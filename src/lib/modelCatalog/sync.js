@@ -179,6 +179,21 @@ export function build(catalog, entries) {
     if (Object.keys(delta).length) (providers[provider] || (providers[provider] = {}))[model] = delta;
   }
 
+  // MiniMax bisa mengiklankan model sebelum registry mencantumkannya. Limitnya
+  // harus berasal dari MiniMax sendiri: provider lain yang menerbitkan id yang
+  // sama tidak boleh meminjamkan angkanya.
+  const registeredMiniMax = new Set(
+    entries.filter(({ provider }) => provider === "minimax").map(({ model }) => baseId(model)),
+  );
+  for (const [id, entry] of Object.entries(byProvider.minimax || {})) {
+    if (registeredMiniMax.has(id)) continue;
+    const { context, output } = entry?.limit || {};
+    const limits = {};
+    if (Number.isFinite(context) && context > 0) limits.contextWindow = context;
+    if (Number.isFinite(output) && output > 0) limits.maxOutput = output;
+    if (Object.keys(limits).length) (providers.minimax || (providers.minimax = {}))[id] = limits;
+  }
+
   return { models, providers, prices };
 }
 
