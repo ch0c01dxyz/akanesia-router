@@ -266,7 +266,6 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       throw error;
     }
     if (!translatedBody) {
-      trackPendingRequest(model, provider, connectionId, false, true);
       return createErrorResult(HTTP_STATUS.BAD_REQUEST, `Failed to translate request for ${sourceFormat} → ${targetFormat}`);
     }
     toolNameMap = translatedBody._toolNameMap;
@@ -380,18 +379,22 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (passthrough && clientTool === "claude") anchorClaudeCache(translatedBody);
 
   const executor = await getExecutor(provider);
-  trackPendingRequest(model, provider, connectionId, true);
+  // Handle per-request agar request konkuren model/akun sama tidak saling
+  // menghapus; fail-open — kegagalan tracking tidak boleh menggagalkan request.
+  let pending = null;
+  try { pending = trackPendingRequest(model, provider, connectionId, true); } catch { /* abaikan */ }
+  const trackDone = () => { try { pending?.finish(); } catch { /* abaikan */ } };
+  const trackFailed = () => { try { pending?.finish(true); } catch { /* abaikan */ } };
+  const trackTouch = () => { try { pending?.touch(); } catch { /* abaikan */ } };
   appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${providerLogLabel().toUpperCase()} | ${model} | ${msgCount} msgs`);
 
   const streamController = createStreamController({
-    onDisconnect: (reason) => {
-      trackPendingRequest(model, provider, connectionId, false);
-      if (onDisconnect) onDisconnect(reason);
-    },
-    onError: () => trackPendingRequest(model, provider, connectionId, false),
+    onDisconnect,
+    onFinish: trackDone,
+    onActivity: trackTouch,
     log, provider: providerLogLabel(), model, reqTag
   });
 
@@ -467,15 +470,15 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     reqLogger.logTargetRequest(providerUrl, redactCustomHeaders(providerHeaders, credentials), finalBody);
   } catch (error) {
     if (clientSignal?.aborted) {
-      trackPendingRequest(model, provider, connectionId, false);
+      trackDone();
       streamController.handleError(new DOMException("Request aborted", "AbortError"));
       return createErrorResult(HTTP_STATUS.CLIENT_CLOSED_REQUEST, "Request aborted");
     }
     if (upstreamDeadline && Date.now() >= upstreamDeadline) {
-      trackPendingRequest(model, provider, connectionId, false);
+      trackDone();
       return createErrorResult(HTTP_STATUS.GATEWAY_TIMEOUT, "Upstream connection and fallback budget exhausted");
     }
-    trackPendingRequest(model, provider, connectionId, false, true);
+    trackFailed();
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${isAbortError(error) ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
@@ -586,8 +589,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Provider returned error
   if (!providerResponse.ok) {
-    trackPendingRequest(model, provider, connectionId, false, true);
-    const { statusCode, message, resetsAtMs } = await parseUpstreamError(providerResponse, executor);
+    const { statusCode, message, resetsAtMs } = await parseUpstreamError(providerResponse, executor)
+      .finally(trackFailed);
     appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
     saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
@@ -642,7 +645,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
   const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
-  const trackDone = () => trackPendingRequest(model, provider, connectionId, false);
+  trackTouch();
 
   // Provider forced streaming but client wants JSON. Wire Responses selalu
   // streaming ke upstream (openaiToOpenAIResponsesRequest mem-pin stream:true),
@@ -662,7 +665,16 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
   // Streaming response
   const { onStreamComplete, streamDetailId } = buildOnStreamComplete({ ...sharedCtx });
-  return handleStreamingResponse({ ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent, reqLogger, toolNameMap, customToolNames, streamController, onStreamComplete, streamDetailId, credentials });
+  try {
+    return await handleStreamingResponse({
+      ...sharedCtx, providerResponse, sourceFormat, targetFormat: providerResponseFormat, userAgent,
+      reqLogger, toolNameMap, customToolNames, streamController, streamDetailId, credentials,
+      onStreamComplete, onTerminal: trackDone,
+    });
+  } catch (error) {
+    trackFailed();
+    throw error;
+  }
 }
 
 export function isTokenExpiringSoon(expiresAt, bufferMs = 5 * 60 * 1000) {
