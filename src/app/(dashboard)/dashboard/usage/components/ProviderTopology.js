@@ -9,6 +9,8 @@ import {
   Controls,
   BaseEdge,
   getBezierPath,
+  useStore,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { AI_PROVIDERS } from "@/shared/constants/providers";
@@ -259,6 +261,38 @@ TopologyEdge.propTypes = {
 const nodeTypes = { provider: ProviderNode, router: RouterNode };
 const edgeTypes = { topology: TopologyEdge };
 
+// Grace period before forcing a DOM re-measure of nodes xyflow lost track of.
+const REMEASURE_DELAY_MS = 250;
+
+// Ids of rendered nodes that xyflow has no handle bounds for (= not measured).
+const unmeasuredNodeIds = (s) => {
+  const ids = [];
+  s.nodeLookup.forEach((n) => {
+    if (!n.hidden && !n.internals.handleBounds) ids.push(n.id);
+  });
+  return ids.join(",");
+};
+
+// Safety net, rendered inside <ReactFlow>. xyflow re-measures a node only when
+// its ResizeObserver reports a size change. When it drops a node's measurement
+// right after that observer already reported the current size, nothing ever
+// fires again: the node stays `visibility: hidden` and its edges are never
+// drawn, while the DOM element itself has a perfectly good size (canvas blank,
+// only the router chip comes back on a request — its badge changes size,
+// provider chips never do). If nodes are still unmeasured after a short grace
+// period, measure them straight from the DOM instead of waiting for a resize
+// that will not come.
+function MeasurementGuard() {
+  const missing = useStore(unmeasuredNodeIds);
+  const updateNodeInternals = useUpdateNodeInternals();
+  useEffect(() => {
+    if (!missing) return undefined;
+    const id = setTimeout(() => updateNodeInternals(missing.split(",")), REMEASURE_DELAY_MS);
+    return () => clearTimeout(id);
+  }, [missing, updateNodeInternals]);
+  return null;
+}
+
 // Place N nodes evenly along an ellipse around the router center.
 function buildLayout(providers, activeSet, lastSet, errorSet) {
   const nodeW = 180;
@@ -398,9 +432,36 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
     return filtered;
   }, [rawActiveSet, tick]);
 
-  const { nodes, edges } = useMemo(
+  const { nodes: layoutNodes, edges } = useMemo(
     () => buildLayout(providers, activeSet, lastSet, errorSet),
     [providers, activeSet, lastSet, errorSet]
+  );
+
+  // Carry xyflow's own measurements across layout rebuilds. buildLayout returns
+  // fresh node objects on every activity change; without `measured` on them,
+  // xyflow discards each node's size and handle bounds, hides the node and
+  // drops its edges until a ResizeObserver re-measure that can be missed
+  // (see MeasurementGuard). Persisting the reported dimensions keeps nodes
+  // measured, edges drawn and fitView aware of every node.
+  const [measuredById, setMeasuredById] = useState({});
+  const onNodesChange = useCallback((changes) => {
+    const updates = {};
+    let any = false;
+    for (const c of changes) {
+      if (c.type === "dimensions" && c.dimensions?.width > 0 && c.dimensions?.height > 0) {
+        updates[c.id] = { width: c.dimensions.width, height: c.dimensions.height };
+        any = true;
+      }
+    }
+    if (!any) return;
+    setMeasuredById((prev) => {
+      const changed = Object.entries(updates).some(([id, d]) => prev[id]?.width !== d.width || prev[id]?.height !== d.height);
+      return changed ? { ...prev, ...updates } : prev;
+    });
+  }, []);
+  const nodes = useMemo(
+    () => layoutNodes.map((n) => (measuredById[n.id] ? { ...n, measured: measuredById[n.id] } : n)),
+    [layoutNodes, measuredById]
   );
 
   // Stable key — only remount when provider list changes
@@ -447,6 +508,7 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
           key={providersKey}
           nodes={nodes}
           edges={edges}
+          onNodesChange={onNodesChange}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
@@ -465,6 +527,7 @@ export default function ProviderTopology({ providers = [], activeRequests = [], 
           elementsSelectable={false}
         >
           <Controls showInteractive={false} className="react-flow-controls-custom" />
+          <MeasurementGuard />
         </ReactFlow>
       )}
     </div>

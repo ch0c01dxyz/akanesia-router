@@ -8,7 +8,8 @@ import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels"
 // Model dianggap Free bila id-nya mengandung "-free" atau ":free".
 const isFreeById = (id) => /-free|:free/.test(id || "");
 
-function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testStatus, isTesting, isFree, onToggleFree }) {
+function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testResult, isTesting, isFree, onToggleFree }) {
+  const testStatus = testResult ? (testResult.ok ? "ok" : "error") : null;
   const borderColor = testStatus === "ok"
     ? "border-green-500/40"
     : testStatus === "error"
@@ -76,6 +77,9 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
             </div>
           )}
         </div>
+        {testStatus === "error" && !isTesting && (
+          <p role="status" className="mt-1 break-words text-xs text-red-500">{testResult.error}</p>
+        )}
       </div>
       <button
         onClick={onDeleteAlias}
@@ -147,9 +151,11 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
         body: JSON.stringify({ model: `${providerStorageAlias}/${modelId}` }),
       });
       const data = await res.json();
-      setModelTestResults((prev) => ({ ...prev, [modelId]: data.ok ? "ok" : "error" }));
+      const ok = res.ok && data.ok === true;
+      const error = ok ? null : data.error || `Tes model gagal (HTTP ${res.status})`;
+      setModelTestResults((prev) => ({ ...prev, [modelId]: { ok, error } }));
     } catch {
-      setModelTestResults((prev) => ({ ...prev, [modelId]: "error" }));
+      setModelTestResults((prev) => ({ ...prev, [modelId]: { ok: false, error: "Tes model gagal" } }));
     } finally {
       setTestingModelId(null);
     }
@@ -417,7 +423,7 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
                 onCopy={onCopy}
                 onDeleteAlias={() => source === "custom" ? onDeleteCustomModel(id) : onDeleteAlias(alias)}
                 onTest={connections.length > 0 ? () => handleTestModel(id) : undefined}
-                testStatus={modelTestResults[id]}
+                testResult={modelTestResults[id]}
                 isTesting={testingModelId === id}
                 isFree={isEffectiveFree(id)}
                 onToggleFree={handleToggleFree}

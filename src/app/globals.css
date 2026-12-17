@@ -1,6 +1,17 @@
 /* source() sets scan base to src/ for both webpack + Turbopack; auto-detection still skips binaries + gitignore */
 @import "tailwindcss" source("../../");
 
+/* Subset Material Symbols (ikon yang dipakai dashboard saja, bukan font penuh
+   3,9 MB dari package material-symbols). Regenerasi bila menambah ikon baru
+   yang belum ada di subset — ikon di luar subset tampil sebagai teks ligatur. */
+@font-face {
+  font-family: "Material Symbols Outlined";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: block;
+  src: url("./fonts/material-symbols-outlined.woff2") format("woff2");
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Hide icon ligature text until font is ready */
