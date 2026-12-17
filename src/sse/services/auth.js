@@ -3,7 +3,7 @@ import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/con
 import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil } from "open-sse/services/accountFallback.js";
 import { resolveProviderRetryDelayMs } from "./providerRetryDelay.js";
 import { ensureAntigravityCooldownsRestored } from "./argonCooldownStore.js";
-import { MAX_RATE_LIMIT_COOLDOWN_MS } from "open-sse/config/errorConfig.js";
+import { MAX_RATE_LIMIT_COOLDOWN_MS, isAccountVerificationError } from "open-sse/config/errorConfig.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache } from "./antigravityQuota.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
@@ -145,7 +145,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       const excluded = excludeSet.has(c.id);
       const locked = isModelLockActive(c, model);
       if (excluded || locked) {
-        const lockUntil = getEarliestModelLockUntil(c);
+        const lockUntil = getEarliestModelLockUntil(c, model);
         log.debug("AUTH", `  → ${c.id?.slice(0, 8)} | ${excluded ? "excluded" : ""} ${locked ? `modelLocked(${model}) until ${lockUntil}` : ""}`);
       }
     });
@@ -153,7 +153,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
     if (availableConnections.length === 0) {
       // Find earliest persistent lock or lazy Antigravity quota-cache reset for retry timing.
       const lockedConns = connections.filter(c => isModelLockActive(c, model));
-      const expiries = lockedConns.map(c => getEarliestModelLockUntil(c)).filter(Boolean);
+      const expiries = lockedConns.map(c => getEarliestModelLockUntil(c, model)).filter(Boolean);
       if (isAntigravity && model && antigravityQuotaCache) {
         connections.forEach((c) => {
           const resetAt = antigravityQuotaCache.get(c.id)?.[model]?.resetAt;
@@ -162,7 +162,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       }
       const earliest = expiries.sort()[0] || null;
       if (earliest) {
-        const earliestConn = lockedConns[0];
+        const earliestConn = lockedConns.find(c => getEarliestModelLockUntil(c, model) === earliest) || lockedConns[0];
         log.warn("AUTH", `${provider} | all ${connections.length} accounts locked for ${model || "all"} (${formatRetryAfter(earliest)}) | lastError=${earliestConn?.lastError?.slice(0, 50)}`);
         return {
           allRateLimited: true,
@@ -268,6 +268,7 @@ async function selectProviderCredentials(provider, excludeConnectionIds = null, 
       // Eligible accounts left for this request. Executors use it to tell whether an
       // in-stream overload can still fail over to another account.
       availableAccountCount: availableConnections.length,
+      activeAccountCount: connections.length,
       // Include current status for optimization check
       testStatus: connection.testStatus,
       lastError: connection.lastError,
@@ -342,14 +343,15 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   if (!shouldFallback) return { shouldFallback: false, cooldownMs: 0 };
 
   const reason = typeof errorText === "string" ? errorText.slice(0, 200) : "Provider error";
+  const requiresVerification = isAccountVerificationError(status, errorText);
+  if (requiresVerification) cooldownMs = MAX_RATE_LIMIT_COOLDOWN_MS;
   // Scope lock dari aturan operator: connection/provider mengunci SELURUH
   // akun (modelLock___all), model mengunci model itu saja (perilaku lama).
+  // Hint reset GitHub dan error verifikasi akun juga mengunci seluruh akun.
   const lockModel =
-    ruleScope === "connection" || ruleScope === "provider"
+    ruleScope === "connection" || ruleScope === "provider" || githubResetAtMs || requiresVerification
       ? null
-      : githubResetAtMs
-        ? null
-        : model;
+      : model;
   const lockUpdate = buildModelLockUpdate(lockModel, cooldownMs);
 
   await updateProviderConnection(connectionId, {

@@ -212,7 +212,7 @@ export const MODEL_CAPABILITIES = {
   "glm-5.3-flash-free":      { vision: true, videoInput: true, pdf: true, reasoning: true, thinkingFormat: "openai", contextWindow: 200000, maxOutput: 32000 },
   "deepseek-v4.1-flash-free":{ vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 200000, maxOutput: 32000 },
   "nemotron-3.5-super-vl-free": { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 1048576, maxOutput: 131072 },
-  "claude-haiku-5-5":        { vision: true, pdf: true, reasoning: true, thinkingFormat: "anthropic", contextWindow: 1000000, maxOutput: 128000 },
+  "claude-haiku-5-5":        { vision: true, pdf: true, reasoning: true, thinkingFormat: "claude-budget", contextWindow: 1000000, maxOutput: 128000 },
   // NOTE: sonnet/opus 5-5 must NOT be re-declared here — the canonical entries
   // above (claude-adaptive + forcedToolChoice:false) win only when unique.
   "gemini-4-argon":          { vision: true, videoInput: true, audioInput: true, pdf: true, reasoning: true, thinkingFormat: "gemini-level", thinkingCanDisable: false, contextWindow: 1048576, maxOutput: 65536 },
@@ -247,6 +247,16 @@ export const PROVIDER_CAPABILITIES = {
     "mistral-large-latest": { vision: true, contextWindow: 1048576 },
     "mistral-large-4": { vision: true, contextWindow: 1048576 },
     "mistral-large-4-0": { vision: true, contextWindow: 1048576 },
+  },
+  // Kimi Code model IDs differ from Moonshot's platform IDs and entitlements.
+  "kimi": {
+    "k3.1-pro": { ...MODEL_CAPABILITIES["kimi-k3.1-pro"] },
+    "k3.1-pro-highspeed": { ...MODEL_CAPABILITIES["kimi-k3.1-pro"] },
+    "k3": { ...MODEL_CAPABILITIES.k3, thinkingCanDisable: true },
+    "k3-256k": { ...MODEL_CAPABILITIES.k3, videoInput: false, thinkingCanDisable: true, contextWindow: 262144 },
+    "kimi-for-coding": { ...MODEL_CAPABILITIES["kimi-for-coding"], contextWindow: 1048576, thinkingCanDisable: true },
+    "kimi-for-coding-highspeed": { ...MODEL_CAPABILITIES["kimi-for-coding-highspeed"], thinkingCanDisable: true },
+    "kimi-k3": { ...MODEL_CAPABILITIES.k3, thinkingCanDisable: true },
   },
   // NVIDIA NIM is OpenAI-compatible → rejects MiniMax/GLM native `thinking` field.
   // Force openai reasoning_effort format for its reasoning models. #issue

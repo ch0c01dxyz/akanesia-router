@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { handleImageGenerationCore } from "../../open-sse/handlers/imageGenerationCore.js";
+import { CODEX_CLI_VERSION } from "../../open-sse/config/appConstants.js";
 
 const originalFetch = global.fetch;
 
@@ -184,7 +185,7 @@ describe("handleImageGenerationCore", () => {
       log: null,
     });
 
-    await vi.advanceTimersByTimeAsync(1500);
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2), { timeout: 5000 });
     const result = await pending;
 
     expect(result.success).toBe(true);
@@ -356,7 +357,7 @@ describe("handleImageGenerationCore", () => {
         headers: expect.objectContaining({
           authorization: "Bearer codex-token",
           "chatgpt-account-id": "account-123",
-          version: "0.167.1",
+          version: CODEX_CLI_VERSION,
         }),
       })
     );

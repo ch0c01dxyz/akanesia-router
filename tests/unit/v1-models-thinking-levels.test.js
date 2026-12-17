@@ -48,7 +48,9 @@ describe("/v1/models capabilities.effort_tiers", () => {
   it("publishes the synced tier set without 'none'", async () => {
     const entry = await listFor("claude", "claude-haiku-5-5");
     expect(entry).toBeDefined();
-    expect(entry.capabilities.effort_tiers).toEqual(["low", "medium", "high"]);
+    // thinkingFormat haiku-5-5 = "claude-budget" (keputusan Egar di origin):
+    // set level budget penuh tanpa "none".
+    expect(entry.capabilities.effort_tiers).toEqual(["low", "medium", "high", "xhigh", "max"]);
     expect(entry.capabilities.effort_tiers).not.toContain("none");
   });
 

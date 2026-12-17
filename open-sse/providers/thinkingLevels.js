@@ -44,6 +44,10 @@ const CLAUDE_NO_XHIGH = ["none", "low", "medium", "high", "max"];
 const AG_CLAUDE_5_5_LEVELS = ["low", "medium", "high", "max"];
 // Model-name pattern overrides (glob, first match wins) — more precise than format default.
 const PATTERN_THINKING = [
+  { provider: "kimi", pattern: "k3.1-pro*", levels: ["low", "high", "max"] },
+  { provider: "kimi", pattern: "k3*", levels: ["none", "low", "high", "max"] },
+  { provider: "kimi", pattern: "kimi-for-coding", levels: ["none", "low", "high", "max"] },
+  { provider: "kimi", pattern: "kimi-for-coding-highspeed", levels: ["none", "thinking"] },
   // Gemini 4 Neon & Hydrogen support xhigh in addition to low/medium/high (no minimal/none).
   { pattern: "*gemini-4-neon*", levels: ["low", "medium", "high", "xhigh"] },
   { pattern: "*gemini-4-hydrogen*", levels: ["low", "medium", "high", "xhigh"] },

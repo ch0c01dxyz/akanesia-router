@@ -156,6 +156,10 @@ function resolveFormat(targetFormat, model, provider) {
   }
   const isOpenAIWire = targetFormat === "openai" || targetFormat === "openai-responses";
   if (caps.thinkingFormat && !(isOpenAIWire && NATIVE_ONLY_FORMATS.has(caps.thinkingFormat))) {
+    // Native Responses backends keep effort and summary nested, including summary:none.
+    if ((provider === "muse" || provider === "kimi") && targetFormat === "openai-responses") {
+      return "openai-responses";
+    }
     return caps.thinkingFormat;
   }
   return FORMAT_TO_NATIVE[targetFormat] || "openai";
@@ -473,5 +477,9 @@ export function applyThinking(targetFormat, model, body, provider = null, intent
   const display = typeof body.thinking?.display === "string" ? body.thinking.display : intent?.display;
   stripAll(body);
   applyFormat(fmt, body, cfg, caps, supportedLevels, display, intent?.summary, isOpenAICompatibleNode(provider));
+  // Kimi disables a Responses summary by omission; "none" is not a wire enum.
+  if (provider === "kimi" && targetFormat === "openai-responses" && body.reasoning?.summary === "none") {
+    delete body.reasoning.summary;
+  }
   return body;
 }
