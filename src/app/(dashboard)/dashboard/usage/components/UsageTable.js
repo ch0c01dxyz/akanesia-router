@@ -5,17 +5,18 @@ import PropTypes from "prop-types";
 import Card from "@/shared/components/Card";
 import Badge from "@/shared/components/Badge";
 import { USAGE_VALUE_COLUMNS } from "@/shared/utils/usageGrouping";
+import { formatDisplayDate } from "@/shared/components/displayTime";
 
 const fmt = (n) => new Intl.NumberFormat().format(n || 0);
 const fmtCost = (n) => `$${(n || 0).toFixed(2)}`;
 
-function fmtTime(iso) {
+function fmtTime(iso, timeZone) {
   if (!iso) return "Never";
   const diffMins = Math.floor((Date.now() - new Date(iso)) / 60000);
   if (diffMins < 1) return "Just now";
   if (diffMins < 60) return `${diffMins}m ago`;
   if (diffMins < 1440) return `${Math.floor(diffMins / 60)}h ago`;
-  return new Date(iso).toLocaleDateString();
+  return formatDisplayDate(iso, timeZone);
 }
 
 function SortIcon({ field, currentSort, currentOrder }) {
@@ -32,7 +33,7 @@ SortIcon.propTypes = {
 /**
  * Render 3 token or cost cells based on viewMode
  */
-function ValueCells({ item, viewMode, isSummary = false }) {
+function ValueCells({ item, viewMode, isSummary = false, showTokensBesideCost = false }) {
   if (viewMode === "tokens") {
     return (
       <>
@@ -64,6 +65,11 @@ function ValueCells({ item, viewMode, isSummary = false }) {
       </td>
       <td className="px-6 py-3 text-right font-medium text-warning">
         {fmtCost(item.totalCost || item.cost)}
+        {showTokensBesideCost && (
+          <span className="block text-xs font-normal text-text-muted">
+            {fmt(item.totalTokens)} token
+          </span>
+        )}
       </td>
     </>
   );
@@ -73,6 +79,7 @@ ValueCells.propTypes = {
   item: PropTypes.object.isRequired,
   viewMode: PropTypes.string.isRequired,
   isSummary: PropTypes.bool,
+  showTokensBesideCost: PropTypes.bool,
 };
 
 /**
@@ -190,7 +197,7 @@ export default function UsageTable({
                     </div>
                   </td>
                   {renderSummaryCells(group)}
-                  <ValueCells item={group.summary} viewMode={viewMode} isSummary />
+                  <ValueCells item={group.summary} viewMode={viewMode} isSummary showTokensBesideCost={tableType === "apiKey"} />
                 </tr>
                 {/* Detail rows */}
                 {expanded.has(group.groupKey) && group.items.map((item) => (
@@ -199,7 +206,7 @@ export default function UsageTable({
                     className="group-detail hover:bg-bg-subtle/20 transition-colors"
                   >
                     {renderDetailCells(item)}
-                    <ValueCells item={item} viewMode={viewMode} />
+                    <ValueCells item={item} viewMode={viewMode} showTokensBesideCost={tableType === "apiKey"} />
                   </tr>
                 ))}
               </Fragment>

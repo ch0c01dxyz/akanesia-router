@@ -8,18 +8,20 @@ import { upstreamRetryResetMs } from "./upstreamHeaders.js";
  * @param {string} message - Error message
  * @returns {object} Error response object
  */
-export function buildErrorBody(statusCode, message) {
+export function buildErrorBody(statusCode, message, errorCode = null) {
   const errorInfo = (isAccountVerificationError(statusCode, message)
     ? { type: "permission_error", code: "email_verification_required" } : ERROR_TYPES[statusCode]) ||
-    (statusCode >= 500 
+    (statusCode >= 500
       ? { type: "server_error", code: "internal_server_error" }
       : { type: "invalid_request_error", code: "" });
+  // Salin: ERROR_TYPES adalah objek config bersama, jangan dimutasi.
+  const info = errorCode ? { ...errorInfo, code: errorCode } : errorInfo;
 
   return {
     error: {
       message: message || DEFAULT_ERROR_MESSAGES[statusCode] || "An error occurred",
-      type: errorInfo.type,
-      code: errorInfo.code
+      type: info.type,
+      code: info.code
     }
   };
 }
@@ -30,8 +32,8 @@ export function buildErrorBody(statusCode, message) {
  * @param {string} message - Error message
  * @returns {Response} HTTP Response object
  */
-export function errorResponse(statusCode, message, extraHeaders = null) {
-  return new Response(JSON.stringify(buildErrorBody(statusCode, message)), {
+export function errorResponse(statusCode, message, extraHeaders = null, errorCode = null) {
+  return new Response(JSON.stringify(buildErrorBody(statusCode, message, errorCode)), {
     status: statusCode,
     headers: {
       "Content-Type": "application/json",
@@ -101,16 +103,16 @@ export async function parseUpstreamError(response, executor = null) {
  * @param {number} [resetsAtMs] - Optional precise cooldown expiry (ms epoch) for provider-specific quota errors
  * @returns {{ success: false, status: number, error: string, response: Response, resetsAtMs?: number }}
  */
-export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders = null) {
+export function createErrorResult(statusCode, message, resetsAtMs, extraHeaders = null, errorCode = null) {
   return {
     success: false,
     status: statusCode,
-    error: message,
+    error: errorCode ? `${message} (${errorCode})` : message,
     resetsAtMs,
     response: errorResponse(statusCode, message, {
       ...(resetsAtMs > Date.now() ? { "retry-after": String(Math.ceil((resetsAtMs - Date.now()) / 1000)) } : {}),
       ...extraHeaders,
-    })
+    }, errorCode)
   };
 }
 

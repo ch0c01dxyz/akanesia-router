@@ -228,7 +228,8 @@ export const MODEL_CAPABILITIES = {
   "qwen3.8-max":             { vision: true, reasoning: true, thinkingFormat: "openai", contextWindow: 262144, maxOutput: 131072 },
 };
 
-const KIRO_GPT_5_6_CAPABILITIES = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 272000, maxOutput: 128000 };
+// Kiro menaikkan GPT-5.6 ke 1M pada 2026-09-14 (kiro.dev/changelog/models/gpt-5-6-1m-context-window).
+const KIRO_GPT_5_6_CAPABILITIES = { vision: true, reasoning: true, search: true, thinkingFormat: "openai", contextWindow: 1000000, maxOutput: 128000 };
 
 // Codex OAuth (ChatGPT backend) — per-model context window reported by upstream
 // (lower than OpenAI API's 1.05M). Sol differs from Terra/Luna. #2720
@@ -518,7 +519,7 @@ export const PATTERN_CAPABILITIES = [
   // ── OpenAI GPT-6.x (vision + thinking + web search) ──────────────
   // 1.05M adalah window API untuk seluruh keluarga gpt-6 (astra, luna, sol).
   // Gateway yang memangkas lebih rendah mencatat angkanya sendiri di
-  // PROVIDER_CAPABILITIES, yang menang atas pola ini — Kiro di 272k, Codex
+  // PROVIDER_CAPABILITIES, yang menang atas pola ini — Codex
   // OAuth di 272k/372k (lihat CODEX_GPT_56_* di atas). Entri ini dulu membawa
   // 272k milik Kiro, sehingga model gpt-6 provider lain mewarisi limit satu
   // gateway dan terpublikasi 3.9x di bawah window aslinya.
@@ -631,6 +632,7 @@ export const PATTERN_CAPABILITIES = [
   // ── Mistral (Large 3 = vision/256K; codestral text) ──────────────
   { pattern: "*codestral*",     caps: { contextWindow: 256000 } },
   { pattern: "*mistral-large*", caps: { vision: true, contextWindow: 256000 } },
+  { pattern: "*ministral*",     caps: { contextWindow: 262144 } },
   { pattern: "*mistral*",       caps: { contextWindow: 128000 } },
 
   // ── Cohere (Command A Vision = vision; others text) ──────────────
@@ -655,7 +657,9 @@ export const PATTERN_CAPABILITIES = [
   // ── Others ───────────────────────────────────────────────────────
   { pattern: "*hunyuan*",       caps: { reasoning: true, thinkingFormat: "hunyuan", contextWindow: 262144, maxOutput: 262144 } },
   { pattern: "hy3*",            caps: { reasoning: true, thinkingFormat: "hunyuan", contextWindow: 262144, maxOutput: 262144 } },
+  { pattern: "*step-5*",        caps: { vision: true, reasoning: true, thinkingFormat: "step", contextWindow: 1024000 } },
   { pattern: "*step-*",         caps: { reasoning: true, thinkingFormat: "step", contextWindow: 128000 } },
+  { pattern: "*mercury-2.5*",   caps: { reasoning: true, thinkingFormat: "openai", contextWindow: 260000, maxOutput: 65536 } },
   { pattern: "*nemotron*",      caps: { reasoning: true, contextWindow: 128000 } },
   { pattern: "*ling-*",         caps: { reasoning: true, contextWindow: 128000 } },
 ];

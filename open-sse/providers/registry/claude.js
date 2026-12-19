@@ -78,6 +78,8 @@ export default {
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
     { id: "claude-sonnet-4-5-20250929", name: "Claude Sonnet 4.5" },
 
+    { id: "claude-fable-5-1", name: "Claude Fable 5.1" },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
   ],
   oauth: {
     clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",

@@ -14,6 +14,7 @@ import {
 } from "./endpointConstants";
 import { clientPingUrl, clientPingAny } from "./endpointPing";
 import useSettingsStore from "@/store/settingsStore";
+import { formatDisplayDate, formatDisplayDateTime, useDisplayTimeZone } from "@/shared/components/displayTime";
 import EndpointRow from "./components/EndpointRow";
 import StatusAlert from "./components/StatusAlert";
 import Tooltip from "./components/Tooltip";
@@ -38,6 +39,7 @@ function quotaIncidentDotColor(incident) {
 }
 
 export default function APIPageClient({ machineId }) {
+  const timeZone = useDisplayTimeZone();
   const [keys, setKeys] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showAddModal, setShowAddModal] = useState(false);
@@ -1161,7 +1163,7 @@ export default function APIPageClient({ machineId }) {
                     </div>
                   </div>
                   <p className="text-xs text-text-muted mt-1">
-                    Created {new Date(key.createdAt).toLocaleDateString()}
+                    Created {formatDisplayDate(key.createdAt, timeZone)}
                   </p>
                   {key.isActive === false && (
                     <p className="text-xs text-orange-500 mt-1">Paused</p>
@@ -1308,7 +1310,7 @@ export default function APIPageClient({ machineId }) {
                       </span>
                     </div>
                     <div className="col-span-2 text-xs text-text-muted whitespace-nowrap">
-                      {inc.updatedAt ? new Date(inc.updatedAt).toLocaleString() : "—"}
+                      {inc.updatedAt ? formatDisplayDateTime(inc.updatedAt, timeZone) : "—"}
                     </div>
                   </div>
                 ))}

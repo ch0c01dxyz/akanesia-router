@@ -41,6 +41,67 @@ export const TRANSIENT_COOLDOWN_MS = 30 * 1000;
 // Hard cap for provider-reported rate limit cooldown (e.g. codex resets_at can be 5-6h)
 export const MAX_RATE_LIMIT_COOLDOWN_MS = 30 * 60 * 1000;
 
+// Cap for a verified reset timestamp (resetsAtMs dari executor/Retry-After):
+// jendela kuota nyata bisa 5 jam (Codex) sampai 7 hari (Claude), jadi cap
+// generik 30 menit di atas membuat akun terkunci ulang berulang (relock-loop)
+// sebelum reset sebenarnya. Cap ini hanya pengaman dari timestamp rusak/jahat
+// yang mengunci akun bertahun-tahun.
+export const MAX_VERIFIED_RESET_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+// --- Klasifikasi request-scoped / contention (Scope B core) ---
+// Error-error ini TIDAK boleh mengunci akun/model: akunnya sehat, yang salah
+// adalah request ini (refusal, request kegedean) atau akun sedang sibuk
+// (concurrency). Dipakai markAccountUnavailable (src/sse/services/auth.js)
+// sebelum aturan cooldown generik.
+
+const CONCURRENCY_PATTERNS = [
+  /too many (?:concurrent|simultaneous|parallel) (?:requests?|connections?|sessions?|calls?)/i,
+  /concurrent (?:requests?|connections?|sessions?) limit/i,
+  /concurrency limit/i,
+  /max(?:imum)? concurrency/i,
+  /parallel requests? limit/i,
+  /simultaneous requests? limit/i,
+  /high concurrency usage/i,
+  // GLM/z.ai code 1302: konkurensi API terlalu tinggi
+  /并发数?过高/,
+];
+
+/** 429 batas konkurensi (akun sibuk), bukan kuota habis. Kuota eksplisit menang. */
+export function isConcurrencyLimit429(status, errorText) {
+  if (Number(status) !== 429) return false;
+  const text = String(errorText ?? "");
+  if (!CONCURRENCY_PATTERNS.some((pat) => pat.test(text))) return false;
+  return !/insufficient_quota|quota_exceeded|credit_balance_exhausted/i.test(text);
+}
+
+/** Refusal kebijakan konten: request-scoped, jangan cooldown/fallback akun. */
+export function isContentPolicyRefusal(status, errorText) {
+  const code = Number(status);
+  if (code !== 400 && code !== 403 && code !== 422) return false;
+  return /cyber_policy|content[_ ]policy|policy[_ ]violation/i.test(String(errorText ?? ""));
+}
+
+const RATE_LIMIT_OVERSHOOT_RE = /\blimit:?\s*(\d+),\s*requested:?\s*(\d+)/i;
+
+/**
+ * 413 satu request yang lebih besar dari seluruh batas rate akun
+ * (Groq: "Limit 8000, Requested 36955"). Semua akun sibling punya batas sama,
+ * rotasi/cooldown tidak membantu. Requested <= Limit adalah jendela terpakai
+ * yang masih bisa dilayani akun lain — itu tetap jalur backoff biasa.
+ */
+export function isRequestLargerThanRateLimit(status, errorText) {
+  if (Number(status) !== 413) return false;
+  const match = RATE_LIMIT_OVERSHOOT_RE.exec(String(errorText ?? ""));
+  return !!match && Number(match[2]) > Number(match[1]);
+}
+
+/** Kode error argumen tool malformed dari translator (lihat claudeMessage.js). */
+export const MALFORMED_TOOL_CALL_ARGUMENTS_CODE = "malformed_tool_call_arguments";
+
+export function isMalformedToolCallArgumentsError(errorText) {
+  return String(errorText ?? "").includes(MALFORMED_TOOL_CALL_ARGUMENTS_CODE);
+}
+
 export function isAccountVerificationError(status, text) {
   return Number(status) === 403 && /email_verification_required|verify your email address/i.test(typeof text === "string" ? text : "");
 }

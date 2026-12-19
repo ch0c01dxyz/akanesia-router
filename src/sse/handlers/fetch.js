@@ -7,7 +7,7 @@ import {
 } from "../services/auth.js";
 import { getSettings, getCombos } from "@/lib/localDb";
 import { AI_PROVIDERS, resolveProviderId } from "@/shared/constants/providers.js";
-import { handleFetchCore } from "open-sse/handlers/fetch/index.js";
+import { handleFetchCore, handleMapCore } from "open-sse/handlers/fetch/index.js";
 import { errorResponse, unavailableResponse } from "open-sse/utils/error.js";
 import { HTTP_STATUS } from "open-sse/config/runtimeConfig.js";
 import * as log from "../utils/logger.js";
@@ -234,5 +234,134 @@ async function handleSingleProviderFetch(body, providerInput, request, apiKey, s
     }
 
     return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "Fetch failed");
+  }
+}
+
+/**
+ * Handle Firecrawl Map request (POST /v1/web/map) — site URL discovery,
+ * complementing /v1/search + /v1/web/fetch (OmniRoute c774ac7a17). Same
+ * gateway auth, per-key access control (provider "firecrawl"), SSRF guard
+ * and account-fallback loop as handleFetch; only Firecrawl offers map, so an
+ * explicit provider/model other than firecrawl is a 400.
+ */
+export async function handleWebMap(request) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid JSON body");
+  }
+
+  const settings = await getSettings();
+  if (settings.requireApiKey) {
+    const apiKey = extractApiKey(request);
+    if (!apiKey) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Missing API key");
+    if (!(await isValidApiKey(apiKey))) return errorResponse(HTTP_STATUS.UNAUTHORIZED, "Invalid API key");
+  }
+
+  const providerInput = body.provider || body.model || "firecrawl";
+  if (typeof providerInput !== "string" || resolveProviderId(providerInput) !== "firecrawl") {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Provider does not support web map: only firecrawl");
+  }
+
+  const targetUrl = body.url;
+  if (!targetUrl || typeof targetUrl !== "string") {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Missing required field: url");
+  }
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(targetUrl);
+  } catch {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "Invalid URL format");
+  }
+  if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, "url must be a public http(s) URL");
+  }
+  try {
+    await assertPublicUrlResolved(targetUrl);
+  } catch (err) {
+    log.warn("MAP", "Blocked URL", { url: targetUrl });
+    return errorResponse(HTTP_STATUS.BAD_REQUEST, err.message);
+  }
+
+  // Firecrawl Map input (camelCase upstream; snake_case aliases accepted).
+  const input = { url: targetUrl, limit: 5000 };
+  if (body.limit !== undefined) {
+    if (!Number.isInteger(body.limit) || body.limit < 1 || body.limit > 100000) {
+      return errorResponse(HTTP_STATUS.BAD_REQUEST, "limit must be an integer between 1 and 100000");
+    }
+    input.limit = body.limit;
+  }
+  if (body.search !== undefined) {
+    if (typeof body.search !== "string" || body.search.length > 500) {
+      return errorResponse(HTTP_STATUS.BAD_REQUEST, "search must be a string of at most 500 characters");
+    }
+    input.search = body.search;
+  }
+  if (body.sitemap !== undefined) {
+    if (!["skip", "include", "only"].includes(body.sitemap)) {
+      return errorResponse(HTTP_STATUS.BAD_REQUEST, "sitemap must be one of: skip, include, only");
+    }
+    input.sitemap = body.sitemap;
+  }
+  for (const [camel, snake] of [
+    ["includeSubdomains", "include_subdomains"],
+    ["ignoreQueryParameters", "ignore_query_parameters"],
+    ["ignoreCache", "ignore_cache"],
+  ]) {
+    const value = body[camel] ?? body[snake];
+    if (value !== undefined) {
+      if (typeof value !== "boolean") {
+        return errorResponse(HTTP_STATUS.BAD_REQUEST, `${camel} must be a boolean`);
+      }
+      input[camel] = value;
+    }
+  }
+
+  const keyAccessDenied = await enforceKeyAccessProvider(await getKeyAccessContext(request), "firecrawl", null);
+  if (keyAccessDenied) return keyAccessDenied;
+
+  log.request("POST", `/v1/web/map | firecrawl`);
+  const mapLockKey = "webmap:firecrawl";
+  const excludeConnectionIds = new Set();
+  let lastError = null;
+  let lastStatus = null;
+
+  while (true) {
+    const credentials = await getProviderCredentials("firecrawl", excludeConnectionIds, mapLockKey);
+    if (!credentials || credentials.allRateLimited) {
+      if (credentials?.allRateLimited) {
+        const errorMsg = lastError || credentials.lastError || "Unavailable";
+        const status = lastStatus || Number(credentials.lastErrorCode) || HTTP_STATUS.SERVICE_UNAVAILABLE;
+        return unavailableResponse(status, `[firecrawl] ${errorMsg}`, credentials.retryAfter, credentials.retryAfterHuman);
+      }
+      if (excludeConnectionIds.size === 0) {
+        return errorResponse(HTTP_STATUS.BAD_REQUEST, "No credentials for provider: firecrawl");
+      }
+      return errorResponse(lastStatus || HTTP_STATUS.SERVICE_UNAVAILABLE, lastError || "All accounts unavailable");
+    }
+
+    const refreshedCredentials = await checkAndRefreshToken("firecrawl", credentials);
+    const result = await handleMapCore({ input, credentials: refreshedCredentials, log });
+    if (result.success) {
+      await clearAccountError(credentials.connectionId, credentials, mapLockKey);
+      return new Response(JSON.stringify(result.data), {
+        headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" },
+      });
+    }
+
+    const { shouldFallback } = await markAccountUnavailable(
+      credentials.connectionId, result.status, result.error, "firecrawl", mapLockKey,
+    );
+    if (shouldFallback) {
+      excludeConnectionIds.add(credentials.connectionId);
+      lastError = result.error;
+      lastStatus = result.status;
+      continue;
+    }
+    return errorResponse(result.status || HTTP_STATUS.BAD_GATEWAY, result.error || "Map failed");
   }
 }

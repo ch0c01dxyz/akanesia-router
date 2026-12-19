@@ -3,7 +3,15 @@ import { resolveConnectionProxyConfig, pickProxyPoolId } from "@/lib/network/con
 import { formatRetryAfter, checkFallbackError, isModelLockActive, buildModelLockUpdate, getEarliestModelLockUntil, MODEL_LOCK_PREFIX, MODEL_LOCK_ALL } from "open-sse/services/accountFallback.js";
 import { resolveProviderRetryDelayMs } from "./providerRetryDelay.js";
 import { ensureAntigravityCooldownsRestored } from "./argonCooldownStore.js";
-import { MAX_RATE_LIMIT_COOLDOWN_MS, isAccountVerificationError } from "open-sse/config/errorConfig.js";
+import {
+  MAX_RATE_LIMIT_COOLDOWN_MS,
+  MAX_VERIFIED_RESET_COOLDOWN_MS,
+  isAccountVerificationError,
+  isConcurrencyLimit429,
+  isContentPolicyRefusal,
+  isMalformedToolCallArgumentsError,
+  isRequestLargerThanRateLimit,
+} from "open-sse/config/errorConfig.js";
 import { resolveProviderId, FREE_PROVIDERS } from "@/shared/constants/providers.js";
 import { getAntigravityQuotaCache } from "./antigravityQuota.js";
 import { getAzureDeploymentPool } from "open-sse/providers/azureDeployment.js";
@@ -317,6 +325,18 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   await recordFailure({ connectionId, model, provider, status, errorText });
 
   if (!connectionId || connectionId === "noauth") return { shouldFallback: false, cooldownMs: 0 };
+
+  // Request-scoped / contention: akun sehat, jangan kunci model/akun dan
+  // jangan naikkan backoff. Refusal & request kegedean gagal sama di semua
+  // sibling → kembalikan seketika tanpa rotasi. Konkurensi & argumen tool
+  // malformed boleh failover ke akun/model berikut tanpa hukuman.
+  if (isContentPolicyRefusal(status, errorText) || isRequestLargerThanRateLimit(status, errorText)) {
+    return { shouldFallback: false, cooldownMs: 0 };
+  }
+  if (isConcurrencyLimit429(status, errorText) || isMalformedToolCallArgumentsError(errorText)) {
+    return { shouldFallback: true, cooldownMs: 0 };
+  }
+
   const connections = await getProviderConnections({ provider });
   const conn = connections.find(c => c.id === connectionId);
   const backoffLevel = conn?.backoffLevel || 0;
@@ -332,12 +352,11 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
     newBackoffLevel = 0;
   } else if (resetsAtMs && resetsAtMs > Date.now()) {
     shouldFallback = true;
-    // Antigravity quota API and Anthropic's unified 5h/7d windows provide an
-    // exact reset. Do not truncate those to the generic 30-minute cap.
-    const providerId = resolveProviderId(provider);
-    cooldownMs = providerId === "antigravity" || providerId === "claude"
-      ? resetsAtMs - Date.now()
-      : Math.min(resetsAtMs - Date.now(), MAX_RATE_LIMIT_COOLDOWN_MS);
+    // Reset terverifikasi (Codex resets_at 5-6 jam, Anthropic 5h/7d,
+    // Antigravity quota API) tidak dipotong cap generik 30 menit — itu
+    // membuat relock-loop sampai reset sebenarnya. Cap 7 hari hanya
+    // pengaman timestamp rusak/jahat.
+    cooldownMs = Math.min(resetsAtMs - Date.now(), MAX_VERIFIED_RESET_COOLDOWN_MS);
     newBackoffLevel = 0;
   } else {
     // Settings dibaca sekali di sini: aturan error operator

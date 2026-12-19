@@ -391,6 +391,8 @@ function maskSensitiveHeaders(headers) {
   return redactHeaders(headers);
 }
 
+export { isNoLogRequest } from "./noLog.js";
+
 // No-op logger when logging is disabled
 function createNoOpLogger() {
   return {
@@ -426,9 +428,9 @@ function buatPenulisChunk(sessionPath, namaFile) {
  * @param {string} model - Model name
  * @returns {Promise<object>} Promise that resolves to logger object with methods to log each stage
  */
-export async function createRequestLogger(sourceFormat, targetFormat, model) {
-  // Return no-op logger if logging is disabled
-  if (!LOGGING_ENABLED) {
+export async function createRequestLogger(sourceFormat, targetFormat, model, { noLog = false } = {}) {
+  // Return no-op logger if logging is disabled or client asked no-log
+  if (!LOGGING_ENABLED || noLog) {
     return createNoOpLogger();
   }
   

@@ -15,6 +15,7 @@
  */
 import { register } from "../index.js";
 import { FORMATS } from "../formats.js";
+import { MalformedToolCallArgumentsError } from "../concerns/claudeMessage.js";
 
 function stopThinkingBlock(state, results) {
   if (!state.thinkingBlockStarted) return;
@@ -127,7 +128,7 @@ export function kiroToClaudeResponse(chunk, state) {
       results.push({
         type: "content_block_start",
         index: state.thinkingBlockIndex,
-        content_block: { type: "thinking", thinking: "" },
+        content_block: { type: "thinking", thinking: "", signature: "" },
       });
     }
     results.push({
@@ -254,6 +255,10 @@ export function kiroToClaudeNonStreaming(data) {
   const choice = data?.choices?.[0];
   const message = choice?.message || {};
 
+  const reasoning = message.reasoning_content || message.reasoning;
+  if (typeof reasoning === "string" && reasoning) {
+    content.push({ type: "thinking", thinking: reasoning, signature: "" });
+  }
   if (message.content) {
     content.push({ type: "text", text: message.content });
   }
@@ -262,11 +267,14 @@ export function kiroToClaudeNonStreaming(data) {
       let input = {};
       try {
         input =
-          typeof tc.function?.arguments === "string"
+          typeof tc.function?.arguments === "string" && tc.function.arguments
             ? JSON.parse(tc.function.arguments)
             : tc.function?.arguments || {};
-      } catch {
-        input = {};
+      } catch (err) {
+        throw new MalformedToolCallArgumentsError({ cause: err });
+      }
+      if (!input || typeof input !== "object" || Array.isArray(input)) {
+        throw new MalformedToolCallArgumentsError();
       }
       content.push({
         type: "tool_use",

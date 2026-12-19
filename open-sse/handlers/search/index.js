@@ -7,7 +7,7 @@
  *   provider.searchViaChat   → wrap chat-completions (chatSearch.js)
  */
 
-import { buildSearchRequest } from "./callers.js";
+import { buildSearchRequest, assertSearchOverridePublic } from "./callers.js";
 import { normalizeSearchResponse } from "./normalizers.js";
 import { handleChatSearch } from "./chatSearch.js";
 import { fetchPublic } from "../../../src/shared/utils/ssrfGuard.js";
@@ -97,6 +97,8 @@ async function tryDedicatedProvider({ provider, providerConfig, body, credential
   let url, init;
   try {
     ({ url, init } = buildSearchRequest({ id: provider.id, ...providerConfig }, params));
+    // Override baseUrl dari klien: cek DNS juga (bukan hanya literal host).
+    await assertSearchOverridePublic(params);
   } catch (err) {
     return { success: false, status: 400, error: err?.message || `Invalid request for ${provider.id}` };
   }

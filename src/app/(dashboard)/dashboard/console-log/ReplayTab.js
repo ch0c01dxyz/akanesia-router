@@ -3,16 +3,13 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { Button } from "@/shared/components";
 import { translate } from "@/i18n/runtime";
+import { formatDisplayDateTime, useDisplayTimeZone } from "@/shared/components/displayTime";
 
 // Polling ringan daftar entry (detik).
 const POLL_INTERVAL_MS = 15000;
 
-function formatTime(ts) {
-  try {
-    return new Date(ts).toLocaleString();
-  } catch {
-    return String(ts);
-  }
+function formatTime(ts, timeZone) {
+  return formatDisplayDateTime(ts, timeZone);
 }
 
 function formatBytes(n) {
@@ -55,6 +52,7 @@ function originLabel(origin) {
  * Header sensitif sudah di-redact saat capture; buffer tidak di-persist.
  */
 export default function ReplayTab() {
+  const timeZone = useDisplayTimeZone();
   const [entries, setEntries] = useState([]);
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -278,7 +276,7 @@ export default function ReplayTab() {
                     onClick={() => toggleExpand(entry.id)}
                     className={`cursor-pointer border-b border-border/60 hover:bg-black/[0.02] dark:hover:bg-white/[0.03] ${isOpen ? "bg-primary/5" : ""}`}
                   >
-                    <td className="whitespace-nowrap px-3 py-2 text-xs text-text-muted">{formatTime(entry.ts)}</td>
+                    <td className="whitespace-nowrap px-3 py-2 text-xs text-text-muted">{formatTime(entry.ts, timeZone)}</td>
                     <td className="px-3 py-2">
                       <span className="font-medium" title={entry.provider}>{entry.providerName || entry.provider}</span>
                       <span className="text-text-muted"> / </span>

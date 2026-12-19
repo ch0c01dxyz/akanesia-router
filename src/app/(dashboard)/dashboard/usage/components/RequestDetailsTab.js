@@ -8,6 +8,7 @@ import Pagination from "@/shared/components/Pagination";
 import { cn } from "@/shared/utils/cn";
 import { AI_PROVIDERS, getProviderByAlias } from "@/shared/constants/providers";
 import { getInputTokens, getOutputTokens, getCachedTokens, getCacheCreationTokens } from "./tokenDisplay";
+import { formatDisplayDateTime, useDisplayTimeZone } from "@/shared/components/displayTime";
 
 let providerNameCache = null;
 let providerNodesCache = null;
@@ -84,6 +85,7 @@ function CollapsibleSection({ title, children, defaultOpen = false, icon = null 
 }
 
 export default function RequestDetailsTab() {
+  const timeZone = useDisplayTimeZone();
   const [details, setDetails] = useState([]);
   const [pagination, setPagination] = useState({
     page: 1,
@@ -95,18 +97,31 @@ export default function RequestDetailsTab() {
   const [selectedDetail, setSelectedDetail] = useState(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [providers, setProviders] = useState([]);
+  const [accounts, setAccounts] = useState([]);
   const [providerNameCache, setProviderNameCache] = useState(null);
   const [filters, setFilters] = useState({
     provider: "",
+    connectionId: "",
     startDate: "",
     endDate: ""
   });
 
   const fetchProviders = useCallback(async () => {
     try {
-      const res = await fetch("/api/usage/providers");
+      const [res, connRes] = await Promise.all([
+        fetch("/api/usage/providers"),
+        fetch("/api/providers"),
+      ]);
       const data = await res.json();
       setProviders(data.providers || []);
+      // Akun/koneksi untuk filter: nama koneksi > nama provider > id (§8).
+      const connData = connRes.ok ? await connRes.json() : {};
+      const labels = (connData.connections || []).map((conn) => ({
+        id: conn.id,
+        label: conn.name || AI_PROVIDERS[conn.provider]?.name || conn.provider || conn.id,
+      }));
+      labels.sort((a, b) => a.label.localeCompare(b.label));
+      setAccounts(labels);
 
       const cache = await fetchProviderNames();
       setProviderNameCache(cache.providerNameCache);
@@ -123,6 +138,7 @@ export default function RequestDetailsTab() {
         pageSize: pagination.pageSize.toString()
       });
       if (filters.provider) params.append("provider", filters.provider);
+      if (filters.connectionId) params.append("connectionId", filters.connectionId);
       if (filters.startDate) params.append("startDate", filters.startDate);
       if (filters.endDate) params.append("endDate", filters.endDate);
 
@@ -160,19 +176,29 @@ export default function RequestDetailsTab() {
   };
 
   const handleClearFilters = () => {
-    setFilters({ provider: "", startDate: "", endDate: "" });
+    setFilters({ provider: "", connectionId: "", startDate: "", endDate: "" });
+    setPagination(prev => ({ ...prev, page: 1 }));
   };
+
+  const updateFilter = (patch) => {
+    setFilters(prev => ({ ...prev, ...patch }));
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+
+  const hasActiveFilter = !!(filters.provider || filters.connectionId || filters.startDate || filters.endDate);
+  const accountLabel = (connectionId) =>
+    accounts.find((a) => a.id === connectionId)?.label || "—";
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
       <Card padding="md">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="flex min-w-0 flex-col gap-2">
             <label htmlFor="provider-filter" className="text-sm font-medium text-text-main">Provider</label>
             <select
               id="provider-filter"
               value={filters.provider}
-              onChange={(e) => setFilters({ ...filters, provider: e.target.value })}
+              onChange={(e) => updateFilter({ provider: e.target.value })}
               className={cn(
                 "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
                 "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
@@ -190,12 +216,34 @@ export default function RequestDetailsTab() {
           </div>
           
           <div className="flex min-w-0 flex-col gap-2">
+            <label htmlFor="account-filter" className="text-sm font-medium text-text-main">Akun/Koneksi</label>
+            <select
+              id="account-filter"
+              value={filters.connectionId}
+              onChange={(e) => updateFilter({ connectionId: e.target.value })}
+              className={cn(
+                "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
+                "text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20",
+                "w-full min-w-0 cursor-pointer"
+              )}
+              style={{ colorScheme: 'auto' }}
+            >
+              <option value="">Semua Akun</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-2">
             <label htmlFor="start-date-filter" className="text-sm font-medium text-text-main">Start Date</label>
             <input
               id="start-date-filter"
               type="datetime-local"
               value={filters.startDate}
-              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
+              onChange={(e) => updateFilter({ startDate: e.target.value })}
               className={cn(
                 "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
                 "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -209,7 +257,7 @@ export default function RequestDetailsTab() {
               id="end-date-filter"
               type="datetime-local"
               value={filters.endDate}
-              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
+              onChange={(e) => updateFilter({ endDate: e.target.value })}
               className={cn(
                 "h-9 px-3 rounded-lg border border-black/10 dark:border-white/10 bg-surface",
                 "w-full min-w-0 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/20"
@@ -222,7 +270,7 @@ export default function RequestDetailsTab() {
             <Button 
               variant="ghost" 
               onClick={handleClearFilters}
-              disabled={!filters.provider && !filters.startDate && !filters.endDate}
+              disabled={!hasActiveFilter}
               className="w-full"
             >
               Clear Filters
@@ -232,6 +280,10 @@ export default function RequestDetailsTab() {
       </Card>
 
       <Card padding="none">
+        <div className="border-b border-black/5 dark:border-white/5 px-4 py-2 text-sm text-text-muted">
+          Total <span className="font-semibold text-text-main">{pagination.totalItems.toLocaleString()}</span> request
+          {hasActiveFilter ? " (hasil filter)" : ""}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px]">
             <thead>
@@ -239,6 +291,7 @@ export default function RequestDetailsTab() {
                 <th className="text-left p-4 text-sm font-semibold text-text-main">Timestamp</th>
                 <th className="text-left p-4 text-sm font-semibold text-text-main">Model</th>
                 <th className="text-left p-4 text-sm font-semibold text-text-main">Provider</th>
+                <th className="text-left p-4 text-sm font-semibold text-text-main">Akun</th>
                 <th className="text-right p-4 text-sm font-semibold text-text-main">Input Tokens</th>
                 <th className="text-right p-4 text-sm font-semibold text-text-main">Cached</th>
                 <th className="text-right p-4 text-sm font-semibold text-text-main">Cache Creation</th>
@@ -250,7 +303,7 @@ export default function RequestDetailsTab() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="7" className="p-8 text-center text-text-muted">
+                  <td colSpan="10" className="p-8 text-center text-text-muted">
                     <div className="flex items-center justify-center gap-2">
                       <span className="material-symbols-outlined animate-spin text-[20px]">progress_activity</span>
                       Loading...
@@ -259,7 +312,7 @@ export default function RequestDetailsTab() {
                 </tr>
               ) : details.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="p-8 text-center text-text-muted">
+                  <td colSpan="10" className="p-8 text-center text-text-muted">
                     No request details found
                   </td>
                 </tr>
@@ -270,7 +323,7 @@ export default function RequestDetailsTab() {
                     className="border-b border-black/5 dark:border-white/5 last:border-b-0 hover:bg-black/[0.02] dark:hover:bg-white/[0.02] transition-colors"
                   >
                     <td className="whitespace-nowrap p-4 text-sm text-text-main">
-                      {new Date(detail.timestamp).toLocaleString()}
+                      {formatDisplayDateTime(detail.timestamp, timeZone)}
                     </td>
                     <td className="max-w-[260px] truncate p-4 font-mono text-sm text-text-main">
                       {detail.model}
@@ -280,6 +333,9 @@ export default function RequestDetailsTab() {
                          {getProviderName(detail.provider, providerNameCache)}
                        </span>
                      </td>
+                    <td className="max-w-[180px] truncate p-4 text-sm text-text-main" title={accountLabel(detail.connectionId)}>
+                      {accountLabel(detail.connectionId)}
+                    </td>
                     <td className="p-4 text-sm text-text-main text-right font-mono">
                       {getInputTokens(detail.tokens).toLocaleString()}
                     </td>
@@ -342,7 +398,7 @@ export default function RequestDetailsTab() {
               </div>
               <div>
                 <span className="text-text-muted">Timestamp:</span>{" "}
-                <span className="text-text-main">{new Date(selectedDetail.timestamp).toLocaleString()}</span>
+                <span className="text-text-main">{formatDisplayDateTime(selectedDetail.timestamp, timeZone)}</span>
               </div>
               <div>
                  <span className="text-text-muted">Provider:</span>{" "}

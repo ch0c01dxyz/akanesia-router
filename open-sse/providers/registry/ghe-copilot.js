@@ -57,6 +57,12 @@ export default {
     { id: "kimi-k2.7-code", name: "Kimi K2.7 Code", contextLength: 256000, maxOutputTokens: 32000 },
     { id: "mai-code-1-flash", name: "MAI-Code-1-Flash", contextLength: 256000, maxOutputTokens: 128000, targetFormat: "openai-responses" },
     { id: "oswe-vscode-prime", name: "Raptor mini", contextLength: 264000, maxOutputTokens: 64000, targetFormat: "openai-responses" },
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", contextLength: 1000000, maxOutputTokens: 128000 },
+    { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", maxOutputTokens: 128000, targetFormat: "openai-responses" },
+    { id: "gpt-6.1-sol", name: "GPT-6.1 Sol", maxOutputTokens: 128000, targetFormat: "openai-responses" },
+    { id: "gpt-6-luna", name: "GPT-6 Luna", maxOutputTokens: 128000, targetFormat: "openai-responses" },
+    { id: "gpt-6-sol", name: "GPT-6 Sol", maxOutputTokens: 128000, targetFormat: "openai-responses" },
+    { id: "gpt-6-astra", name: "GPT-6 Astra", maxOutputTokens: 128000, targetFormat: "openai-responses" },
   ],
   oauth: {
     clientId: "Iv1.b507a08c87ecfe98",

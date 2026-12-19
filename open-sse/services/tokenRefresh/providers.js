@@ -5,6 +5,25 @@ import { dedupRefresh } from "./dedup.js";
 import { buildExternalIdpRefreshParams } from "../../../src/lib/oauth/kiroExternalIdp.js";
 import { buildKiroIdentityHeaders } from "../../shared/kiroIdentity.js";
 
+// Raw OAuth error bodies can echo tokens/secrets — log only a short,
+// redacted code+description, never the body verbatim.
+export function oauthErrorForLog(errorText = "") {
+  let code = "";
+  let description = "";
+  try {
+    const parsed = JSON.parse(errorText);
+    code = parsed?.error?.code || parsed?.error || parsed?.error_code || "";
+    description = parsed?.error_description || parsed?.message || parsed?.error?.message || "";
+  } catch {
+    description = String(errorText || "");
+  }
+  const clean = String(description)
+    .replace(/(access_token|refresh_token|id_token|client_secret|password|authorization)[^\s&,}]*/gi, "$1=[redacted]")
+    .replace(/[A-Za-z0-9_\-.]{32,}/g, "[redacted]")
+    .slice(0, 200);
+  return code ? `${code}: ${clean}`.slice(0, 220) : clean || "oauth_error";
+}
+
 let _xaiServiceSingleton = null;
 export async function refreshXaiToken(refreshToken, log) {
   if (!refreshToken) return null;
@@ -114,7 +133,7 @@ export async function refreshAccessToken(provider, refreshToken, credentials, lo
       const errorText = await response.text();
       log?.error?.("TOKEN_REFRESH", `Failed to refresh token for ${provider}`, {
         status: response.status,
-        error: errorText,
+        error: oauthErrorForLog(errorText),
       });
       return null;
     }
@@ -170,7 +189,7 @@ export async function refreshClineToken(refreshToken, log) {
         const errorText = await response.text();
         log?.error?.("TOKEN_REFRESH", "Failed to refresh Cline token", {
           status: response.status,
-          error: errorText,
+          error: oauthErrorForLog(errorText),
         });
         return null;
       }
@@ -220,7 +239,7 @@ export async function refreshGoogleToken(refreshToken, clientId, clientSecret, l
 
     if (!response.ok) {
       const errorText = await response.text();
-      log?.error?.("TOKEN_REFRESH", "Failed to refresh Google token", { status: response.status, error: errorText });
+      log?.error?.("TOKEN_REFRESH", "Failed to refresh Google token", { status: response.status, error: oauthErrorForLog(errorText) });
       return null;
     }
 
@@ -285,7 +304,7 @@ export async function refreshCodexToken(refreshToken, log) {
 
         log?.error?.("TOKEN_REFRESH", "Failed to refresh Codex token", {
           status: response.status,
-          error: errorText,
+          error: oauthErrorForLog(errorText),
           code: failure.code,
           permanent: failure.permanent,
         });
@@ -355,7 +374,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
           const errorText = await response.text();
           log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro external_idp token", {
             status: response.status,
-            error: errorText,
+            error: oauthErrorForLog(errorText),
           });
           return null;
         }
@@ -400,7 +419,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
           const errorText = await response.text();
           log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro AWS token", {
             status: response.status,
-            error: errorText,
+            error: oauthErrorForLog(errorText),
           });
           return null;
         }
@@ -436,7 +455,7 @@ export async function refreshKiroToken(refreshToken, providerSpecificData, log, 
         const errorText = await response.text();
         log?.error?.("TOKEN_REFRESH", "Failed to refresh Kiro social token", {
           status: response.status,
-          error: errorText,
+          error: oauthErrorForLog(errorText),
         });
         return null;
       }
@@ -490,7 +509,7 @@ export async function refreshCopilotToken(githubAccessToken, log) {
       const errorText = await response.text();
       log?.error?.("TOKEN_REFRESH", "Failed to refresh Copilot token", {
         status: response.status,
-        error: errorText
+        error: oauthErrorForLog(errorText)
       });
       return null;
     }
@@ -541,7 +560,7 @@ export async function refreshCodebuddyToken(refreshToken, log) {
       const errorText = await response.text();
       log?.error?.("TOKEN_REFRESH", "Failed to refresh CodeBuddy token", {
         status: response.status,
-        error: errorText,
+        error: oauthErrorForLog(errorText),
       });
       return null;
     }
@@ -592,7 +611,7 @@ export async function refreshCodebuddyIntlToken(refreshToken, log) {
       const errorText = await response.text();
       log?.error?.("TOKEN_REFRESH", "Failed to refresh CodeBuddy intl token", {
         status: response.status,
-        error: errorText,
+        error: oauthErrorForLog(errorText),
       });
       return null;
     }
@@ -652,7 +671,7 @@ export async function refreshTraeToken(refreshToken, credentials, log) {
         const errorText = await response.text();
         log?.error?.("TOKEN_REFRESH", "Failed to refresh Trae token", {
           status: response.status,
-          error: errorText,
+          error: oauthErrorForLog(errorText),
         });
         return null;
       }
@@ -661,7 +680,7 @@ export async function refreshTraeToken(refreshToken, credentials, log) {
       const result = payload?.Result || payload?.result || payload;
       const accessToken = result?.AccessToken || result?.accessToken;
       if (!accessToken) {
-        log?.error?.("TOKEN_REFRESH", "Trae refresh returned no AccessToken", { payload });
+        log?.error?.("TOKEN_REFRESH", "Trae refresh returned no AccessToken", { payloadKeys: payload && typeof payload === "object" ? Object.keys(payload) : [] });
         return null;
       }
 
@@ -884,7 +903,7 @@ export async function refreshNousToken(refreshToken, log) {
           log?.info?.("TOKEN_REFRESH", "Nous agent key minted successfully");
         } else {
           const error = await agentKeyResponse.text().catch(() => "");
-          log?.warn?.("TOKEN_REFRESH", "Failed to mint Nous agent key, falling back to access_token", { error });
+          log?.warn?.("TOKEN_REFRESH", "Failed to mint Nous agent key, falling back to access_token", { error: oauthErrorForLog(error?.message || String(error || "")) });
         }
       } catch (mintErr) {
         log?.warn?.("TOKEN_REFRESH", `Nous agent key mint error: ${mintErr?.message || mintErr}`);

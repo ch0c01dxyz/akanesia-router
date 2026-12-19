@@ -390,3 +390,48 @@ async function runOllama({
     })
   };
 }
+
+/**
+ * Firecrawl Map core (POST /v2/map) — site URL discovery, complementing the
+ * scrape-based fetch above (OmniRoute c774ac7a17). The map endpoint is
+ * derived from the registry fetch baseUrl (…/v2/scrape → …/v2/map) so a
+ * self-hosted Firecrawl configured there is honoured. Input is already
+ * validated by the auth wrapper; returns {success, status?, error?, data?}
+ * where data is the upstream {success, links} payload verbatim.
+ */
+export async function handleMapCore({ input, credentials, log }) {
+  const apiKey = credentials?.apiKey || credentials?.key || credentials?.token || "";
+  const timeoutMs = firecrawl.fetchConfig.timeoutMs || DEFAULT_TIMEOUT_MS;
+  let mapUrl;
+  try {
+    const u = new URL(firecrawl.fetchConfig.baseUrl);
+    u.pathname = /\/scrape\/?$/.test(u.pathname)
+      ? u.pathname.replace(/\/scrape\/?$/, "/map")
+      : `${u.pathname.replace(/\/+$/, "")}/map`;
+    mapUrl = u.toString();
+  } catch {
+    return { success: false, status: 502, error: "Firecrawl base URL is not configured" };
+  }
+
+  const r = await tryFetch(mapUrl, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+    },
+    body: JSON.stringify(input),
+  }, timeoutMs);
+  if (!r.ok) return { success: false, status: r.timeout ? 504 : 502, error: r.error };
+
+  const { json } = await readJsonOrText(r.res);
+  if (!r.res.ok) {
+    const err = json?.error;
+    const message = typeof err === "string" ? err : (err?.message || json?.message || `Firecrawl error: ${r.res.status}`);
+    return { success: false, status: r.res.status, error: String(message).slice(0, 500) };
+  }
+  if (json?.success !== true || !Array.isArray(json.links)) {
+    log?.("firecrawl map: invalid upstream response");
+    return { success: false, status: 502, error: "Firecrawl Map returned an invalid response" };
+  }
+  return { success: true, data: json };
+}

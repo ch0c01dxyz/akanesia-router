@@ -37,6 +37,10 @@ export default {
     { id: "claude-sonnet-4.5", name: "Claude Sonnet 4.5" },
     { id: "claude-haiku-4.5", name: "Claude Haiku 4.5" },
 
+    { id: "claude-fable-5-2", name: "Claude Fable 5.2", contextLength: 1000000, unsupportedParams: ["temperature", "top_p", "top_k"] },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5", contextLength: 1000000, unsupportedParams: ["temperature", "top_p", "top_k"] },
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", contextLength: 1048576, unsupportedParams: ["temperature", "top_p", "top_k"] },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", contextLength: 1000000, unsupportedParams: ["temperature", "top_p", "top_k"] },
   ],
   serviceKinds: ["llm","imageToText"],
 };

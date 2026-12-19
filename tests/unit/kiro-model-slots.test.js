@@ -35,9 +35,9 @@ describe("Kiro MITM model slots", () => {
 
   it("offers mappable slots for GPT-5.6 family models", () => {
     const models = new Map(kiro.defaultModels.map((m) => [m.id, m]));
-    expect(models.get("gpt-5.6-sol")).toMatchObject({ alias: "gpt-5.6-sol", contextLength: 272000, rateMultiplier: 2.4 });
-    expect(models.get("gpt-5.6-terra")).toMatchObject({ alias: "gpt-5.6-terra", contextLength: 272000, rateMultiplier: 1.2 });
-    expect(models.get("gpt-5.6-luna")).toMatchObject({ alias: "gpt-5.6-luna", contextLength: 272000, rateMultiplier: 0.6 });
+    expect(models.get("gpt-5.6-sol")).toMatchObject({ alias: "gpt-5.6-sol", contextLength: 1000000, rateMultiplier: 2.4 });
+    expect(models.get("gpt-5.6-terra")).toMatchObject({ alias: "gpt-5.6-terra", contextLength: 1000000, rateMultiplier: 1.2 });
+    expect(models.get("gpt-5.6-luna")).toMatchObject({ alias: "gpt-5.6-luna", contextLength: 1000000, rateMultiplier: 0.6 });
   });
 });
 
@@ -87,11 +87,11 @@ describe("Kiro static provider models", () => {
       const model = models.get(id);
       const upstreamModelId = id.replace(/-(thinking-agentic|thinking|agentic)$/, "");
       expect(model).toMatchObject({
-        contextLength: 272000,
+        contextLength: 1000000,
         rateMultiplier,
         upstreamModelId,
       });
-      expect(model.description).toContain("272k context window");
+      expect(model.description).toContain("1M context window");
     }
   });
 });

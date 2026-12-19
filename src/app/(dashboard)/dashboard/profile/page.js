@@ -9,6 +9,15 @@ import { cn } from "@/shared/utils/cn";
 import { APP_CONFIG } from "@/shared/constants/config";
 import { getPreferredLocale } from "@/i18n/preference";
 import { LOCALE_FLAGS } from "@/shared/constants/locales";
+import useSettingsStore from "@/store/settingsStore";
+
+const TIME_ZONE_OPTIONS = (() => {
+  try {
+    return Intl.supportedValuesOf("timeZone");
+  } catch {
+    return ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "UTC"];
+  }
+})();
 
 export default function ProfilePage() {
   const { theme, setTheme, isDark } = useTheme();
@@ -320,6 +329,14 @@ export default function ProfilePage() {
       }
     } catch (err) {
       console.error("Failed to update combo sticky limit:", err);
+    }
+  };
+
+  const updateDisplayTimezone = async (displayTimezone) => {
+    // Lewat settings store agar halaman lain langsung memakai zona baru.
+    const updated = await useSettingsStore.getState().patchSettings({ displayTimezone });
+    if (updated) {
+      setSettings(prev => ({ ...prev, displayTimezone }));
     }
   };
 
@@ -852,6 +869,26 @@ export default function ProfilePage() {
             <span className="text-sm text-text-muted">Display language</span>
             <span className="text-2xl">{LOCALE_FLAGS[locale] || "🌐"}</span>
           </button>
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-bg p-3">
+            <label htmlFor="display-timezone" className="text-sm text-text-muted">
+              Zona waktu tampilan
+            </label>
+            <select
+              id="display-timezone"
+              value={settings.displayTimezone || ""}
+              onChange={(e) => updateDisplayTimezone(e.target.value)}
+              className="min-w-0 max-w-[60%] rounded-lg border border-border bg-surface px-2 py-1.5 text-sm text-text-main focus:outline-none focus:ring-2 focus:ring-primary/50"
+              style={{ colorScheme: 'auto' }}
+            >
+              <option value="">Sistem (default)</option>
+              {TIME_ZONE_OPTIONS.map((tz) => (
+                <option key={tz} value={tz}>{tz}</option>
+              ))}
+            </select>
+          </div>
+          <p className="mt-2 text-xs text-text-muted">
+            Berlaku untuk timestamp dashboard (usage, request logs, insiden kuota, replay, proxy pools). Kosong = zona waktu browser/sistem.
+          </p>
         </Card>
 
         {/* Security */}

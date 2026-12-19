@@ -8,8 +8,66 @@ import ModelSelectModal from "./ModelSelectModal";
 
 const VALID_NAME_REGEX = /^[a-zA-Z0-9_.\-]+$/;
 
+// Tes per-step combo: ping satu model lewat /api/models/test yang sudah ada
+// (kind mengikuti editor: llm/systemone/media). Dipakai editor combo di
+// halaman combos dan modal shared ini.
+export function useComboStepTest(kindFilter) {
+  const [testingModel, setTestingModel] = useState(null);
+  const [testResults, setTestResults] = useState({});
+  const testModel = async (model) => {
+    if (testingModel) return;
+    setTestingModel(model);
+    try {
+      const res = await fetch("/api/models/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, kind: kindFilter || "llm" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      const ok = res.ok && data.ok === true;
+      setTestResults((prev) => ({
+        ...prev,
+        [model]: { ok, error: ok ? null : data.error || `Tes gagal (HTTP ${res.status})` },
+      }));
+    } catch {
+      setTestResults((prev) => ({ ...prev, [model]: { ok: false, error: "Tes gagal" } }));
+    } finally {
+      setTestingModel(null);
+    }
+  };
+  return { testingModel, testResults, testModel };
+}
+
+export function ComboStepTestButton({ model, onTest, isTesting, testResult }) {
+  return (
+    <>
+      {testResult && (
+        <span
+          role="status"
+          title={testResult.ok ? "Tes berhasil" : testResult.error}
+          className={`max-w-[140px] shrink-0 truncate text-[10px] font-medium ${testResult.ok ? "text-green-500" : "text-red-500"}`}
+        >
+          {testResult.ok ? "OK" : testResult.error}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={() => onTest(model)}
+        disabled={isTesting}
+        className="shrink-0 rounded p-0.5 text-text-muted transition-colors hover:bg-black/5 hover:text-primary dark:hover:bg-white/5"
+        title="Tes model ini"
+        aria-label={`Tes model ${model}`}
+      >
+        <span className="material-symbols-outlined text-[14px]" style={isTesting ? { animation: "spin 1s linear infinite" } : undefined}>
+          {isTesting ? "progress_activity" : "science"}
+        </span>
+      </button>
+    </>
+  );
+}
+
 // Inline editable model item
-function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown, onRemove }) {
+function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown, onRemove, onTest, isTesting, testResult }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(model);
   const commit = () => {
@@ -42,6 +100,7 @@ function ModelItem({ index, model, isFirst, isLast, onEdit, onMoveUp, onMoveDown
           <span className="material-symbols-outlined text-[12px]">arrow_downward</span>
         </button>
       </div>
+      <ComboStepTestButton model={model} onTest={onTest} isTesting={isTesting} testResult={testResult} />
       <button onClick={onRemove} className="p-0.5 hover:bg-red-500/10 rounded text-text-muted hover:text-red-500 transition-all" title="Remove">
         <span className="material-symbols-outlined text-[12px]">close</span>
       </button>
@@ -61,6 +120,7 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
   const [saving, setSaving] = useState(false);
   const [nameError, setNameError] = useState("");
   const [modelAliases, setModelAliases] = useState({});
+  const { testingModel, testResults, testModel } = useComboStepTest(kindFilter);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -146,7 +206,10 @@ export default function ComboFormModal({ isOpen, combo, onClose, onSave, activeP
                     onEdit={(v) => { const a = [...models]; a[index] = v; setModels(a); }}
                     onMoveUp={() => handleMoveUp(index)}
                     onMoveDown={() => handleMoveDown(index)}
-                    onRemove={() => handleRemoveModel(index)} />
+                    onRemove={() => handleRemoveModel(index)}
+                    onTest={testModel}
+                    isTesting={testingModel === model}
+                    testResult={testResults[model]} />
                 ))}
               </div>
             )}

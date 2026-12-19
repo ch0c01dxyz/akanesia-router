@@ -73,9 +73,26 @@ function detectClientLastRole(body) {
   return role === ROLE.ASSISTANT || role === GEMINI_ROLE.MODEL ? ROLE.ASSISTANT : undefined;
 }
 
+// Salin daftar pesan (dan blok/tool_call di dalamnya) sekali di pintu masuk:
+// pipeline di bawah memutasi pesan di tempat (strip content, fix tool
+// response, hapus cache_control), sedangkan combo memakai objek body yang
+// sama untuk seat berikutnya — mutasi seat pertama tidak boleh meracuni
+// seat berikut (mis. gambar ter-strip untuk model tanpa vision lalu hilang
+// untuk model vision). Body klien adalah JSON murni, structuredClone aman;
+// fallback ke body asli bila ada nilai non-cloneable.
+function copyRequestBody(body) {
+  if (!body || typeof body !== "object") return body;
+  try {
+    return structuredClone(body);
+  } catch {
+    return body;
+  }
+}
+
 // Translate request: source -> openai -> target
 export function translateRequest(sourceFormat, targetFormat, model, body, stream = true, credentials = null, provider = null, reqLogger = null, stripList = [], connectionId = null, clientTool = null) {
   ensureInitialized();
+  body = copyRequestBody(body);
   let result = body;
   // Role yang sebenarnya dikirim klien di akhir, sebelum translator membuang giliran yang dikosongkan.
   const clientLastRole = detectClientLastRole(body);

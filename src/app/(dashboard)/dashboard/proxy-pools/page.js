@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { Badge, Button, Card, CardSkeleton, Input, Modal, Toggle, ConfirmModal } from "@/shared/components";
 import { useNotificationStore } from "@/store/notificationStore";
+import { formatDisplayDateTime, useDisplayTimeZone } from "@/shared/components/displayTime";
 
 function getStatusVariant(status) {
   if (status === "active") return "success";
@@ -10,11 +11,11 @@ function getStatusVariant(status) {
   return "default";
 }
 
-function formatDateTime(value) {
+function formatDateTime(value, timeZone) {
   if (!value) return "Never";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Never";
-  return date.toLocaleString();
+  return formatDisplayDateTime(value, timeZone);
 }
 
 // Filter + selection helpers (upstream keeps these in src/shared/utils/
@@ -57,6 +58,7 @@ function normalizeFormData(data = {}) {
 }
 
 export default function ProxyPoolsPage() {
+  const timeZone = useDisplayTimeZone();
   const [proxyPools, setProxyPools] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showFormModal, setShowFormModal] = useState(false);
@@ -835,7 +837,7 @@ export default function ProxyPoolsPage() {
                       {pool.isActive ? "active" : "inactive"}
                     </Badge>
                     {pool.disabledReason === "auto" && (
-                      <Badge variant="warning" size="sm" title={pool.disabledAt ? `Dinonaktifkan otomatis: ${formatDateTime(pool.disabledAt)}` : "Dinonaktifkan otomatis"}>
+                      <Badge variant="warning" size="sm" title={pool.disabledAt ? `Dinonaktifkan otomatis: ${formatDateTime(pool.disabledAt, timeZone)}` : "Dinonaktifkan otomatis"}>
                         nonaktif otomatis
                       </Badge>
                     )}
@@ -865,7 +867,7 @@ export default function ProxyPoolsPage() {
                     <p className="text-xs text-text-muted truncate">No proxy: {pool.noProxy}</p>
                   ) : null}
                   <p className="text-[11px] text-text-muted mt-1">
-                    Last tested: {formatDateTime(pool.lastTestedAt)}
+                    Last tested: {formatDateTime(pool.lastTestedAt, timeZone)}
                     {pool.lastError ? ` · ${pool.lastError}` : ""}
                   </p>
                   </div>

@@ -50,6 +50,17 @@ export default {
     { id: "glm-5-turbo", name: "GLM 5 Turbo" },
     { id: "glm-4.7-flash", name: "GLM 4.7 Flash" },
     { id: "glm-4.7", name: "GLM 4.7" },
+    {
+      id: "glm-5.4",
+      name: "GLM 5.4",
+      contextLength: 1000000,
+      maxOutputTokens: 131072,
+      toolCalling: true,
+      supportsReasoning: true,
+      targetFormat: "openai",
+    },
+    { id: "glm-4.5-flash", name: "GLM 4.5 Flash", targetFormat: "openai" },
+    { id: "glm-4.6v-flash", name: "GLM 4.6V Flash", targetFormat: "openai", supportsVision: true },
   ],
 };
 

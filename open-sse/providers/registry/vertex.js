@@ -25,6 +25,7 @@ export default {
   models: [
     // Argon is served only from the global/us/eu multi-regions, never regional locations.
     { id: "gemini-4-argon", name: "Gemini 4 Argon", defaultLocation: "global" },
+    { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
     { id: "gemini-3.1-pro-preview", name: "Gemini 3.1 Pro Preview" },
     { id: "gemini-3.1-flash-lite-preview", name: "Gemini 3.1 Flash Lite Preview" },
     { id: "gemini-3-flash-preview", name: "Gemini 3 Flash Preview" },
@@ -36,10 +37,6 @@ export default {
     { id: "gemini-3.1-flash-lite", name: "Gemini 3.1 Flash Lite" },
     { id: "gemini-2.5-pro", name: "Gemini 2.5 Pro" },
     { id: "gemini-2.5-flash-lite", name: "Gemini 2.5 Flash Lite" },
-    { id: "deepseek-ai/deepseek-v3.2-maas", name: "DeepSeek V3.2 (Vertex)" },
-    { id: "deepseek-ai/deepseek-v3.1-maas", name: "DeepSeek V3.1 (Vertex)" },
-    { id: "qwen/qwen3-next-80b-a3b-instruct-maas", name: "Qwen3 Next 80B Instruct (Vertex)" },
-    { id: "zai-org/glm-5-maas", name: "GLM-5 (Vertex)" },
     { id: "claude-fable-5-1", name: "Claude Fable 5.1" },
     { id: "claude-fable-5", name: "Claude Fable 5" },
     { id: "claude-opus-5", name: "Claude Opus 5" },
@@ -52,6 +49,10 @@ export default {
     { id: "claude-sonnet-4-5", name: "Claude Sonnet 4.5" },
     { id: "claude-opus-4-5", name: "Claude Opus 4.5" },
     { id: "claude-haiku-4-5", name: "Claude Haiku 4.5" },
+    { id: "claude-fable-5-2", name: "Claude Fable 5.2" },
+    { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
+    { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
 
     { id: "veo-3.1-generate-preview", name: "Veo 3.1 (Preview)", params: ["duration","aspect_ratio","resolution","negative_prompt","seed","storage_uri","generate_audio"], kind: "video" },
     { id: "veo-3.1-fast-generate-preview", name: "Veo 3.1 Fast (Preview)", params: ["duration","aspect_ratio","resolution","negative_prompt","seed","storage_uri","generate_audio"], kind: "video" },

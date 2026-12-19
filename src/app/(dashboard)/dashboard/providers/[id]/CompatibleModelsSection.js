@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Button } from "@/shared/components";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
+import { buildImportCandidates, comboNamesForModel } from "../utils";
 
 // Model dianggap Free bila id-nya mengandung "-free" atau ":free".
 const isFreeById = (id) => /-free|:free/.test(id || "");
 
-function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testResult, isTesting, isFree, onToggleFree }) {
+function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias, onTest, testResult, isTesting, isFree, onToggleFree, comboNames = [] }) {
   const testStatus = testResult ? (testResult.ok ? "ok" : "error") : null;
   const borderColor = testStatus === "ok"
     ? "border-green-500/40"
@@ -77,6 +78,15 @@ function CompatibleModelRow({ modelId, fullModel, copied, onCopy, onDeleteAlias,
             </div>
           )}
         </div>
+        {comboNames.length > 0 && (
+          <div className="mt-1 flex flex-wrap gap-1">
+            {comboNames.map((name) => (
+              <span key={name} className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary" title={`Dipakai di combo ${name}`}>
+                Combo: {name}
+              </span>
+            ))}
+          </div>
+        )}
         {testStatus === "error" && !isTesting && (
           <p role="status" className="mt-1 break-words text-xs text-red-500">{testResult.error}</p>
         )}
@@ -98,10 +108,13 @@ const MODEL_TABS = [
   { id: "free", label: "Free" },
 ];
 
-export default function CompatibleModelsSection({ providerId, providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onRefreshCustomModels, onDeleteCustomModel, connections, isAnthropic }) {
+export default function CompatibleModelsSection({ providerId, providerStorageAlias, providerDisplayAlias, modelAliases, customModels, copied, onCopy, onDeleteAlias, onAddCustomModel, onRefreshCustomModels, onDeleteCustomModel, connections, isAnthropic, combos = [] }) {
   const [newModel, setNewModel] = useState("");
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [importPreview, setImportPreview] = useState(null);
+  const [selectedImportIds, setSelectedImportIds] = useState(() => new Set());
   const [testingModelId, setTestingModelId] = useState(null);
   const [modelTestResults, setModelTestResults] = useState({});
   const [checkingModels, setCheckingModels] = useState(false);
@@ -193,14 +206,14 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
     }
   };
 
+  // Pratinjau dulu: ambil daftar /models, tandai yang sudah ada, biarkan
+  // user memilih model baru mana saja yang diimpor (default: semua baru).
   const handleImport = async () => {
-    if (importing) return;
+    if (importing || loadingPreview) return;
     const activeConnection = connections.find((conn) => conn.isActive !== false);
     if (!activeConnection) return;
 
-    // Bersihkan pencarian agar model yang baru diimpor terlihat saat auto-scroll.
-    setSearchQuery("");
-    setImporting(true);
+    setLoadingPreview(true);
     try {
       const res = await fetch(`/api/providers/${activeConnection.id}/models`);
       const data = await res.json();
@@ -208,18 +221,36 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
         alert(data.error || "Failed to import models");
         return;
       }
-      const models = data.models || [];
-      if (models.length === 0) {
+      const candidates = buildImportCandidates(data.models || [], allModels.map((entry) => entry.id));
+      if (candidates.length === 0) {
         alert("No models returned from /models.");
         return;
       }
-      // Catat id yang sudah ada di Set lokal (state allModels basi selama loop).
-      // POST per model tanpa refetch; satu GET setelah loop selesai.
-      const seenIds = new Set(allModels.map((entry) => entry.id));
+      setImportPreview(candidates);
+      setSelectedImportIds(new Set(candidates.filter((c) => !c.exists).map((c) => c.id)));
+    } catch (error) {
+      console.log("Error loading import preview:", error);
+    } finally {
+      setLoadingPreview(false);
+    }
+  };
+
+  const toggleImportSelection = (id) => {
+    setSelectedImportIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const handleConfirmImport = async () => {
+    if (importing || selectedImportIds.size === 0) return;
+    // Bersihkan pencarian agar model yang baru diimpor terlihat saat auto-scroll.
+    setSearchQuery("");
+    setImporting(true);
+    try {
       let importedCount = 0;
-      for (const model of models) {
-        const modelId = model.id || model.name || model.model;
-        if (!modelId || seenIds.has(modelId)) continue;
+      for (const modelId of selectedImportIds) {
         try {
           const res = await fetch("/api/models/custom", {
             method: "POST",
@@ -227,7 +258,6 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
             body: JSON.stringify({ providerAlias: providerStorageAlias, id: modelId, type: "llm" }),
           });
           if (res.ok) {
-            seenIds.add(modelId);
             importedCount += 1;
           } else {
             const errData = await res.json().catch(() => ({}));
@@ -244,6 +274,8 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
       if (importedCount === 0) {
         alert("No new models were added.");
       }
+      setImportPreview(null);
+      setSelectedImportIds(new Set());
     } catch (error) {
       console.log("Error importing models:", error);
     } finally {
@@ -305,13 +337,70 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
         <Button size="sm" icon="add" onClick={handleAdd} disabled={!newModel.trim() || adding}>
           {adding ? "Adding..." : "Add"}
         </Button>
-        <Button size="sm" variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing}>
-          {importing ? "Importing..." : "Import from /models"}
+        <Button size="sm" variant="secondary" icon="download" onClick={handleImport} disabled={!canImport || importing || loadingPreview}>
+          {loadingPreview ? "Memuat pratinjau..." : "Import from /models"}
         </Button>
         <Button size="sm" variant="secondary" icon="fact_check" onClick={handleCheckModels} disabled={checkingModels} title="Check available models for this provider">
           {checkingModels ? "Checking..." : "Check Models"}
         </Button>
       </div>
+
+      {/* Pratinjau impor: pilih model baru yang mau ditambahkan */}
+      {importPreview && (
+        <div className="rounded-lg border border-border p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">
+              Pratinjau impor: {importPreview.filter((c) => !c.exists).length} model baru,{" "}
+              {importPreview.filter((c) => c.exists).length} sudah ada
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="text-xs text-primary hover:underline"
+                onClick={() => setSelectedImportIds(new Set(importPreview.filter((c) => !c.exists).map((c) => c.id)))}
+              >
+                Pilih semua baru
+              </button>
+              <button
+                type="button"
+                className="text-xs text-text-muted hover:underline"
+                onClick={() => setSelectedImportIds(new Set())}
+              >
+                Kosongkan pilihan
+              </button>
+            </div>
+          </div>
+          <div className="flex max-h-64 flex-col gap-1 overflow-y-auto pr-1">
+            {importPreview.map((candidate) => (
+              <label
+                key={candidate.id}
+                htmlFor={`import-candidate-${candidate.id}`}
+                className={`flex items-center gap-2 rounded px-2 py-1 text-sm ${candidate.exists ? "text-text-muted" : "hover:bg-sidebar/50"}`}
+              >
+                <input
+                  id={`import-candidate-${candidate.id}`}
+                  type="checkbox"
+                  checked={selectedImportIds.has(candidate.id)}
+                  disabled={candidate.exists || importing}
+                  onChange={() => toggleImportSelection(candidate.id)}
+                />
+                <span className="min-w-0 flex-1 truncate font-mono text-xs">{candidate.id}</span>
+                {candidate.exists && (
+                  <span className="shrink-0 rounded bg-sidebar px-1.5 py-0.5 text-[10px] text-text-muted">Sudah ada</span>
+                )}
+              </label>
+            ))}
+          </div>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" icon="download" onClick={handleConfirmImport} disabled={importing || selectedImportIds.size === 0}>
+              {importing ? "Mengimpor..." : `Impor ${selectedImportIds.size} model terpilih`}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => { setImportPreview(null); setSelectedImportIds(new Set()); }} disabled={importing}>
+              Batal
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Tab kategori model: All / Premium / Free */}
       <div className="grid grid-cols-3 gap-2">
@@ -427,6 +516,7 @@ export default function CompatibleModelsSection({ providerId, providerStorageAli
                 isTesting={testingModelId === id}
                 isFree={isEffectiveFree(id)}
                 onToggleFree={handleToggleFree}
+                comboNames={comboNamesForModel(combos, [`${providerDisplayAlias}/${id}`, `${providerStorageAlias}/${id}`])}
               />
               ))
             ) : (
@@ -457,4 +547,5 @@ CompatibleModelsSection.propTypes = {
     isActive: PropTypes.bool,
   })).isRequired,
   isAnthropic: PropTypes.bool,
+  combos: PropTypes.arrayOf(PropTypes.object),
 };

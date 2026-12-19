@@ -357,8 +357,9 @@ export class GithubExecutor extends BaseExecutor {
         }
       }, proxyOptions);
       if (!response.ok) {
-        const errorText = await response.text();
-        log?.error?.("TOKEN", `Copilot token refresh failed: ${response.status} ${errorText}`);
+        // Jangan log raw body: respons error OAuth bisa meng-echo token/secret.
+        await response.body?.cancel?.().catch(() => {});
+        log?.error?.("TOKEN", `Copilot token refresh failed: ${response.status}`);
         return null;
       }
       const data = await response.json();

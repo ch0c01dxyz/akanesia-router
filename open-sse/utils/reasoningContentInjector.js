@@ -28,6 +28,10 @@ const DEEPSEEK_V4_PRO_ALIASES = {
 
 function shouldInject(message, scope) {
   if (message?.role !== "assistant") return false;
+  // Bentuk Claude (content = array blok): echo-nya blok thinking, bukan field
+  // reasoning_content — menambah field itu ke transport Anthropic DeepSeek
+  // hanya mengotori pesan. Penanganan blok ada di prepareClaudeRequest.
+  if (Array.isArray(message.content)) return false;
   const rc = message.reasoning_content;
   if (typeof rc === "string" && rc.length > 0) return false;
   if (scope === "toolCalls") return Array.isArray(message.tool_calls) && message.tool_calls.length > 0;
@@ -36,9 +40,17 @@ function shouldInject(message, scope) {
 
 function applyRule(body, rule) {
   if (!rule || !body?.messages) return body;
-  const messages = body.messages.map(m =>
-    shouldInject(m, rule.scope) ? { ...m, reasoning_content: PLACEHOLDER } : m
-  );
+  const messages = body.messages.map(m => {
+    if (!shouldInject(m, rule.scope)) return m;
+    // Klien yang meng-echo CoT asli lewat alias `reasoning`: promosikan ke
+    // reasoning_content (jangan timpa dengan placeholder, jangan kirim dua
+    // alias sekaligus — sebagian upstream menolak field duplikat).
+    if (typeof m.reasoning === "string" && m.reasoning.length > 0) {
+      const { reasoning, ...rest } = m;
+      return { ...rest, reasoning_content: reasoning };
+    }
+    return { ...m, reasoning_content: PLACEHOLDER };
+  });
   return { ...body, messages };
 }
 

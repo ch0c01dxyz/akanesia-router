@@ -5,7 +5,78 @@ import { dbg } from "../utils/debugLog.js";
 import { ANTHROPIC_API_VERSION, OPENAI_COMPAT_BASE, ANTHROPIC_COMPAT_BASE } from "../providers/shared.js";
 import { resolveOpenAICompatibleApiType } from "../services/provider.js";
 import { applyCustomHeaders } from "../../src/shared/utils/customHeaders.js";
+import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
+import { assertPublicUrlResolved } from "../../src/shared/utils/ssrfGuard.js";
+import { gzipSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
+
+// Header kredensial yang tidak boleh ikut menyeberang origin saat redirect.
+const CREDENTIAL_HEADER_RE = /^(authorization|x-api-key|api-key|x-goog-api-key|cookie|x-auth-token|x-access-token)$/i;
+const MAX_REDIRECT_HOPS = 5;
+
+/**
+ * Fetch dispatch chat dengan guard redirect.
+ *
+ * URL awal berasal dari konfigurasi (registry provider / baseUrl node yang
+ * diatur user) sehingga dipercaya apa adanya — provider LAN sah (Ollama
+ * lokal, node custom 192.168.x) tidak diblokir. Redirect adalah URL dari
+ * upstream, jadi tiap hop lintas-origin wajib lolos cek publik+DNS
+ * (assertPublicUrlResolved) dan header kredensial dilepas sebelum menyeberang.
+ * Hop se-origin mengikuti konfigurasi awal. Method/body dipertahankan di
+ * semua hop (semantik API, sama seperti fetchPublic existing).
+ */
+export async function fetchWithRedirectGuard(url, init, proxyOptions = null, fetchFn = proxyAwareFetch) {
+  const initialOrigin = new URL(url).origin;
+  let currentUrl = url;
+  let headers = init.headers;
+  for (let hop = 0; ; hop++) {
+    const response = await fetchFn(currentUrl, { ...init, headers, redirect: "manual" }, proxyOptions);
+    const isRedirect = response && response.status >= 300 && response.status < 400;
+    const location = isRedirect ? response.headers?.get?.("location") : null;
+    if (!location) return response;
+    if (hop >= MAX_REDIRECT_HOPS) throw new Error("Blocked URL: too many redirects");
+    const nextUrl = new URL(location, currentUrl);
+    if (nextUrl.protocol !== "http:" && nextUrl.protocol !== "https:") {
+      throw new Error("Blocked URL: redirect protocol not allowed");
+    }
+    if (nextUrl.origin !== initialOrigin) {
+      await assertPublicUrlResolved(nextUrl.toString());
+      headers = Object.fromEntries(
+        Object.entries(headers || {}).filter(([name]) => !CREDENTIAL_HEADER_RE.test(name)),
+      );
+    }
+    void response.body?.cancel?.().catch(() => {});
+    currentUrl = nextUrl.toString();
+  }
+}
+
+const GZIP_MIN_BYTES = 4096;
+
+/**
+ * Gzip body request hanya ke api.anthropic.com (origin resmi Anthropic
+ * menerima Content-Encoding: gzip). Di bawah ambang, host lain, sudah
+ * ter-encode, hasil tidak lebih kecil, atau kompres gagal → body polos.
+ */
+export function maybeGzipAnthropicBody(url, bodyStr, headers) {
+  const plain = { body: bodyStr, headers };
+  try {
+    if (new URL(url).hostname !== "api.anthropic.com") return plain;
+  } catch {
+    return plain;
+  }
+  if (typeof bodyStr !== "string" || Buffer.byteLength(bodyStr) < GZIP_MIN_BYTES) return plain;
+  if (Object.keys(headers || {}).some((name) => name.toLowerCase() === "content-encoding")) return plain;
+  try {
+    const gzipped = gzipSync(bodyStr, { level: 3 });
+    if (gzipped.length >= Buffer.byteLength(bodyStr)) return plain;
+    return {
+      body: gzipped,
+      headers: { ...headers, "Content-Encoding": "gzip", "Content-Length": String(gzipped.length) },
+    };
+  } catch {
+    return plain;
+  }
+}
 
 /**
  * BaseExecutor - Base class for provider executors
@@ -77,9 +148,12 @@ export class BaseExecutor {
     return headers;
   }
 
-  // Override in subclass for provider-specific transformations
+  // Override in subclass for provider-specific transformations.
+  // Default: echo reasoning_content untuk model yang mewajibkannya
+  // (DeepSeek/Kimi/MiniMax) agar multi-turn tool tidak 400. Idempoten;
+  // DefaultExecutor/OpenCode yang memanggil injector sendiri tidak berubah.
   transformRequest(model, body, stream, credentials) {
-    return body;
+    return injectReasoningContent({ provider: this.provider, model, body });
   }
 
   shouldRetry(status, urlIndex, fallbackCount = this.getFallbackCount()) {
@@ -170,10 +244,11 @@ export class BaseExecutor {
         const effectiveProxyOptions = forceFreshSocketByUrl[urlIndex]
           ? { ...(proxyOptions || {}), forceFreshSocket: true }
           : proxyOptions;
-        const response = await proxyAwareFetch(url, {
+        const { body: fetchBody, headers: fetchHeaders } = maybeGzipAnthropicBody(url, bodyStr, headers);
+        const response = await fetchWithRedirectGuard(url, {
           method: "POST",
-          headers,
-          body: bodyStr,
+          headers: fetchHeaders,
+          body: fetchBody,
           signal: mergedSignal
         }, effectiveProxyOptions);
         clearTimeout(connectTimer);

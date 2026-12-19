@@ -28,6 +28,12 @@ export default {
     { id: "mistral-small-latest", name: "Mistral Small Latest" },
     { id: "devstral-latest", name: "Devstral Latest" },
 
+    { id: "mistral-large-4", name: "Mistral Large 4", contextLength: 1048576 },
+    { id: "ministral-14b-latest", name: "Ministral 3 14B", contextLength: 262144 },
+    { id: "ministral-8b-latest", name: "Ministral 3 8B", contextLength: 262144 },
+    { id: "ministral-3b-latest", name: "Ministral 3 3B", contextLength: 262144 },
+    { id: "voxtral-small-latest", name: "Voxtral Small", contextLength: 32768 },
+    { id: "labs-leanstral-1-5-1", name: "Leanstral 1.5.1 (Labs)", contextLength: 262144, targetFormat: "openai-responses" },
     { id: "mistral-embed", name: "Mistral Embed", kind: "embedding" },
   ],
   serviceKinds: ["llm","imageToText","embedding"],

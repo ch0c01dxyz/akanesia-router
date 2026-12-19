@@ -51,6 +51,36 @@ export function getInputTokens(tokens) {
   return prompt < cache ? cache : prompt;
 }
 
+// Cache hit rate (%) for one request: cache-read tokens over prompt tokens.
+// Prompt storage is cache-inclusive, so the ratio is meaningful; clamp at
+// 100 for legacy rows where cache can exceed the recorded prompt. Returns
+// null when there is nothing to divide by (caller renders "—").
+export function cacheHitRate(promptTokens, cachedTokens) {
+  const prompt = Number(promptTokens) || 0;
+  const cached = Number(cachedTokens) || 0;
+  if (prompt <= 0 || cached <= 0) return null;
+  return Math.min(100, Math.round((cached / prompt) * 100));
+}
+
+// The live usage stream's recentRequests omits cachedTokens (only the period
+// stats payload carries it), so fill it in from the period payload for the
+// same request instead of showing a blank cache column after the first SSE
+// message. Requests newer than the period fetch simply keep no cache data.
+export function mergeRecentCacheTokens(recent, fallback) {
+  if (!Array.isArray(recent) || !Array.isArray(fallback) || fallback.length === 0) {
+    return recent || [];
+  }
+  const keyOf = (r) => `${r.timestamp}|${r.model}|${r.promptTokens || 0}|${r.completionTokens || 0}`;
+  const cachedByKey = new Map();
+  for (const r of fallback) {
+    if (r.cachedTokens) cachedByKey.set(keyOf(r), r.cachedTokens);
+  }
+  if (cachedByKey.size === 0) return recent;
+  return recent.map((r) =>
+    r.cachedTokens ? r : { ...r, cachedTokens: cachedByKey.get(keyOf(r)) || 0 }
+  );
+}
+
 export function getOutputTokens(tokens) {
   // Translators store usage in either OpenAI field names
   // (completion_tokens) or Claude field names (output_tokens) — issue #3890.

@@ -29,7 +29,7 @@
  * @property {Record<string,unknown>} [providerSpecificData]
  */
 
-import { assertPublicUrl } from "../../../src/shared/utils/ssrfGuard.js";
+import { assertPublicUrl, assertPublicUrlResolved } from "../../../src/shared/utils/ssrfGuard.js";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -91,6 +91,19 @@ export function resolveBaseUrl(config, params) {
     assertPublicUrl(override);
   }
   return (override || config.baseUrl).replace(/\/+$/, "");
+}
+
+/**
+ * Cek DNS untuk override baseUrl dari klien: assertPublicUrl di atas hanya
+ * memeriksa literal host, hostname publik yang me-resolve ke alamat internal
+ * (DNS rebinding) lolos dari sana. Dipanggil dispatcher sebelum fetch;
+ * baseUrl konfigurasi provider sendiri tidak dicek (boleh LAN/self-hosted).
+ * Melempar Error bila override menunjuk host internal.
+ */
+export async function assertSearchOverridePublic(params) {
+  const override = getProviderSetting(params, "baseUrl");
+  if (!override) return;
+  await assertPublicUrlResolved(override);
 }
 
 /**

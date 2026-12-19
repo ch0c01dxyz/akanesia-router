@@ -77,8 +77,8 @@ export const QUOTA_ERROR_CLASS_RULES = [
   { errorClass: ERROR_CLASSES.SUSPENDED, status: [403, 423], text: ["suspend"] },
   // Kredensial bermasalah (401/403 dengan penanda body).
   { errorClass: ERROR_CLASSES.AUTH_ERROR, text: ["permission_denied", "entitlement", "invalid_api_key"] },
-  // Penolakan kebijakan: content-policy / refusal / Gemini SAFETY block.
-  { errorClass: ERROR_CLASSES.POLICY_REFUSAL, text: ["content_policy_violation", "refusal", "safety"] },
+  // Penolakan kebijakan: content-policy / cyber-policy / refusal / Gemini SAFETY block.
+  { errorClass: ERROR_CLASSES.POLICY_REFUSAL, text: ["content_policy_violation", "cyber_policy", "refusal", "safety"] },
   // Kuota habis: 429 yang bodynya menyebut kuota.
   {
     errorClass: ERROR_CLASSES.QUOTA_EXHAUSTED,
@@ -126,6 +126,11 @@ function ruleMatches(rule, statusCode, lowerText) {
 }
 
 import { matchOperatorProviderErrorRule } from "./providerErrorRules.js";
+import { isConcurrencyLimit429, isRequestLargerThanRateLimit } from "./errorConfig.js";
+
+// 429 jendela per-menit (RPM/TPM) yang membawa kode insufficient_quota tetap
+// rate-limit sesaat, bukan kuota habis: jendelanya pulih dalam semenit.
+const PER_MINUTE_RE = /per[ -]minute|\brpm\b|\btpm\b|requests per|tokens per/i;
 
 /**
  * Klasifikasikan error upstream menjadi kelas error kuota.
@@ -151,6 +156,12 @@ export function classifyQuotaError(status, errorText, opts = {}) {
   // sebelum aturan generik.
   const limitSourceClass = matchOpenRouterLimitSource(lowerText);
   if (limitSourceClass) return limitSourceClass;
+
+  // Request lebih besar dari seluruh batas akun: payload error, bukan kuota.
+  if (isRequestLargerThanRateLimit(statusCode, errorText)) return ERROR_CLASSES.PAYLOAD_ERROR;
+  // Konkurensi + jendela per-menit: rate-limit sesaat walau body menyebut quota.
+  if (isConcurrencyLimit429(statusCode, errorText)) return ERROR_CLASSES.RATE_LIMITED;
+  if (statusCode === 429 && PER_MINUTE_RE.test(lowerText)) return ERROR_CLASSES.RATE_LIMITED;
 
   for (const rule of QUOTA_ERROR_CLASS_RULES) {
     if (ruleMatches(rule, statusCode, lowerText)) return rule.errorClass;

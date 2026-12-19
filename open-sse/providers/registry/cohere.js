@@ -18,6 +18,7 @@ export default {
     validateUrl: "https://api.cohere.ai/v1/models",
   },
   models: [
+    { id: "command-a-plus-05-2026", name: "Command A+ (May 2026)" },
     { id: "command-r-plus-08-2024", name: "Command R+ (Aug 2024)" },
     { id: "command-r-08-2024", name: "Command R (Aug 2024)" },
     { id: "command-a-03-2025", name: "Command A (Mar 2025)" },

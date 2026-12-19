@@ -7,6 +7,7 @@ import { normalizeClaudePassthrough, anchorClaudeCache } from "../translator/for
 import { createStreamController } from "../utils/streamHandler.js";
 import { refreshWithRetry } from "../services/tokenRefresh.js";
 import { createRequestLogger } from "../utils/requestLogger.js";
+import { isNoLogRequest } from "../utils/noLog.js";
 import { getModelTargetFormat, getModelSupportedFormats, getModelStrip, getModelUpstreamId, getModelType, PROVIDER_ID_TO_ALIAS } from "../config/providerModels.js";
 import { PROVIDERS } from "../config/providers.js";
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
@@ -98,6 +99,10 @@ export function stripContinuityFields(body) {
 
 export async function handleChatCore({ body, modelInfo, credentials, log, onCredentialsRefreshed, onRequestSuccess, onDisconnect, clientRawRequest, connectionId, userAgent, apiKey, ccFilterNaming, rtkEnabled, headroomEnabled, headroomUrl, headroomCompressUserMessages, headroomTimeoutMs, cavemanEnabled, cavemanLevel, ponytailEnabled, ponytailLevel, pxpipeEnabled, pxpipeMinChars, pxpipeTimeoutMs, pxpipeTransform, onPxpipeEvent, sourceFormatOverride, providerThinking, providerOverrides, upstreamDeadline, clientSignal }) {
   const { provider, model } = modelInfo;
+  // Combo memakai objek body yang sama antar seat; handler ini memutasi body
+  // di tempat (strip modalitas, prefetch gambar, token saver). Kerjakan pada
+  // salinan agar seat berikut menerima request klien yang utuh.
+  try { body = structuredClone(body); } catch { /* body non-cloneable: pakai apa adanya */ }
   // Label provider yang terbaca di log terminal (lihat utils/providerLogLabel.js).
   const providerLogLabel = () => providerLabelForLog(provider, credentials);
   const requestStartTime = Date.now();
@@ -208,7 +213,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     stream = false;
   }
 
-  const reqLogger = await createRequestLogger(sourceFormat, targetFormat, model);
+  // x-9router-no-log: payload tidak dicatat ke requestDetails/request
+  // log/replay/file log. Usage agregat + audit keamanan tetap jalan.
+  const noLog = isNoLogRequest(clientRawRequest?.headers);
+  const reqLogger = await createRequestLogger(sourceFormat, targetFormat, model, { noLog });
   if (clientRawRequest) reqLogger.logClientRawRequest(clientRawRequest.endpoint, clientRawRequest.body, clientRawRequest.headers);
   reqLogger.logRawRequest(body);
   log?.debug?.("FORMAT", `${sourceFormat} → ${targetFormat} | stream=${stream}`);
@@ -270,7 +278,10 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     }
     toolNameMap = translatedBody._toolNameMap;
     delete translatedBody._toolNameMap;
-    customToolNames = translatedBody._customToolNames;
+    // Translator menyerahkan array; konsumen memakai .has() → normalisasi Set.
+    customToolNames = translatedBody._customToolNames
+      ? new Set(translatedBody._customToolNames)
+      : undefined;
     delete translatedBody._customToolNames;
     translatedBody.model = stripThinkingSuffix(upstreamModel);
     stripContinuityFields(translatedBody);
@@ -386,7 +397,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   const trackDone = () => { try { pending?.finish(); } catch { /* abaikan */ } };
   const trackFailed = () => { try { pending?.finish(true); } catch { /* abaikan */ } };
   const trackTouch = () => { try { pending?.touch(); } catch { /* abaikan */ } };
-  appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
+  if (!noLog) appendRequestLog({ model, provider, connectionId, status: "PENDING" }).catch(() => { });
 
   const msgCount = translatedBody.messages?.length || translatedBody.input?.length || translatedBody.contents?.length || translatedBody.request?.contents?.length || 0;
   log?.debug?.("REQUEST", `${providerLogLabel().toUpperCase()} | ${model} | ${msgCount} msgs`);
@@ -479,8 +490,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       return createErrorResult(HTTP_STATUS.GATEWAY_TIMEOUT, "Upstream connection and fallback budget exhausted");
     }
     trackFailed();
-    appendRequestLog({ model, provider, connectionId, status: `FAILED ${isAbortError(error) ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
-    saveRequestDetail(buildRequestDetail({
+    if (!noLog) appendRequestLog({ model, provider, connectionId, status: `FAILED ${isAbortError(error) ? 499 : HTTP_STATUS.BAD_GATEWAY}` }).catch(() => { });
+    if (!noLog) saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
@@ -494,7 +505,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     // Ide #7: simpan request upstream yang gagal ke replay buffer.
     // Fail-open: kegagalan capture tidak boleh mengganggu request.
     // Abort klien (499) bukan kegagalan upstream -> tidak di-capture.
-    if (!isAbortError(error)) {
+    if (!noLog && !isAbortError(error)) {
       try {
         captureReplayEntry({
           provider, model, connectionId,
@@ -591,8 +602,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (!providerResponse.ok) {
     const { statusCode, message, resetsAtMs } = await parseUpstreamError(providerResponse, executor)
       .finally(trackFailed);
-    appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
-    saveRequestDetail(buildRequestDetail({
+    if (!noLog) appendRequestLog({ model, provider, connectionId, status: `FAILED ${statusCode}` }).catch(() => { });
+    if (!noLog) saveRequestDetail(buildRequestDetail({
       provider, model, connectionId,
       latency: { ttft: 0, total: Date.now() - requestStartTime },
       tokens: { prompt_tokens: 0, completion_tokens: 0 },
@@ -605,7 +616,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
 
     // Ide #7: simpan request upstream yang gagal ke replay buffer (fail-open).
     try {
-      captureReplayEntry({
+      if (!noLog) captureReplayEntry({
         provider, model, connectionId,
         method: "POST",
         url: providerUrl,
@@ -643,8 +654,8 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     return createErrorResult(statusCode, errMsg, resetsAtMs, upstreamResponseHeaders(providerResponse.headers));
   }
 
-  const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log };
-  const appendLog = (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
+  const sharedCtx = { provider, model, body, stream, translatedBody, finalBody, requestStartTime, connectionId, apiKey, clientRawRequest, onRequestSuccess, pxpipe: pxpipeSummary, reqTag, log, noLog };
+  const appendLog = noLog ? () => {} : (extra) => appendRequestLog({ model, provider, connectionId, ...extra }).catch(() => { });
   trackTouch();
 
   // Provider forced streaming but client wants JSON. Wire Responses selalu

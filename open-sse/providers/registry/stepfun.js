@@ -20,6 +20,12 @@ export default {
   },
   models: [
     {
+      id: "step-5-preview",
+      name: "Step 5 Preview",
+      contextLength: 1024000,
+      supportsVision: true,
+    },
+    {
       id: "step-3.7-flash",
       name: "Step 3.7 Flash",
       contextLength: 262144,

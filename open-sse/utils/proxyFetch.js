@@ -467,7 +467,12 @@ async function createBypassRequestLegacy(parsedUrl, realIP, options) {
 
       req.on("error", reject);
       if (options.body) {
-        req.write(typeof options.body === "string" ? options.body : JSON.stringify(options.body));
+        // Buffer/Uint8Array (mis. body gzip) ditulis apa adanya.
+        req.write(
+          typeof options.body === "string" || options.body instanceof Uint8Array
+            ? options.body
+            : JSON.stringify(options.body),
+        );
       }
       req.end();
     });
@@ -493,7 +498,9 @@ async function createBypassRequest(parsedUrl, realIP, options) {
   const targetUrl = `${parsedUrl.protocol}//${parsedUrl.hostname}${parsedUrl.port ? `:${parsedUrl.port}` : ""}${parsedUrl.pathname}${parsedUrl.search}`;
   const body = options.body == null
     ? undefined
-    : (typeof options.body === "string" ? options.body : JSON.stringify(options.body));
+    : (typeof options.body === "string" || options.body instanceof Uint8Array
+      ? options.body
+      : JSON.stringify(options.body));
 
   const res = await rawFetch(targetUrl, {
     method: options.method || "POST",

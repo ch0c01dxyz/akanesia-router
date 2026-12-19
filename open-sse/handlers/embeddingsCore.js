@@ -141,6 +141,23 @@ export async function handleEmbeddingsCore({
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, `Invalid JSON response from ${provider}`);
   }
 
+  // Some OpenAI-compatible providers answer HTTP 200 with an error envelope
+  // ({error:…}, {response:{error:…}} or {errors:[…]}). Letting that through
+  // as success yields an empty/broken embedding result and no account
+  // fallback; surface it as a structured 502 instead (OmniRoute fbd9f23c81).
+  const payloadError = responseBody?.error
+    || responseBody?.response?.error
+    || (Array.isArray(responseBody?.errors) && responseBody.errors.length ? responseBody.errors[0] : null);
+  if (payloadError) {
+    const raw = typeof payloadError === "string"
+      ? payloadError
+      : (payloadError?.message || payloadError?.error?.message || "");
+    const message = String(raw).trim().slice(0, 500) || "Upstream returned an embedding error payload";
+    const errMsg = formatProviderError(new Error(message), provider, model, HTTP_STATUS.BAD_GATEWAY);
+    log?.debug?.("EMBEDDINGS", `Provider error envelope (HTTP 200): ${errMsg}`);
+    return createErrorResult(HTTP_STATUS.BAD_GATEWAY, errMsg);
+  }
+
   if (onRequestSuccess) await onRequestSuccess();
 
   const normalized = adapter.normalize(responseBody, model);

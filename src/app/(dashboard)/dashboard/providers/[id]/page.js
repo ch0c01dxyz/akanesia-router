@@ -15,6 +15,7 @@ import { translate } from "@/i18n/runtime";
 import { fetchSuggestedModels } from "@/shared/utils/providerModelsFetcher";
 import { getProviderCustomModelRows } from "@/shared/utils/providerCustomModels";
 import ModelRow from "./ModelRow";
+import { comboNamesForModel } from "../utils";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import PlaygroundSection from "./PlaygroundSection";
@@ -98,6 +99,7 @@ export default function ProviderDetailPage() {
   const [liveModelsError, setLiveModelsError] = useState(null);
   const [kiloFreeModels, setKiloFreeModels] = useState([]);
   const [disabledModelIds, setDisabledModelIds] = useState([]);
+  const [combos, setCombos] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
   const [showAgRiskModal, setShowAgRiskModal] = useState(false);
   // Export/Import koneksi per provider
@@ -747,6 +749,11 @@ export default function ProviderDetailPage() {
     fetchAliases();
     fetchCustomModels();
     fetchDisabledModels();
+    // Badge combo di baris model; gagal fetch = tanpa badge, bukan error halaman.
+    fetch("/api/combos", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (data) setCombos(data.combos || []); })
+      .catch(() => {});
   }, [fetchConnections, fetchAliases, fetchCustomModels, fetchDisabledModels]);
 
   // Live per-connection catalogs (cursor, zed, claude, commandcode): the static registry carries
@@ -1481,6 +1488,7 @@ export default function ProviderDetailPage() {
           onDeleteCustomModel={(modelId) => handleDeleteCustomModel(modelId, "llm", providerStorageAlias)}
           connections={connections}
           isAnthropic={isAnthropicCompatible}
+          combos={combos}
         />
       );
     }
@@ -1527,6 +1535,7 @@ export default function ProviderDetailPage() {
             isFree={false}
             caps={getCaps(`${providerId}/${model.id}`)}
             thinkingSuffix={resolveThinkingSuffix(model.id)}
+            comboNames={comboNamesForModel(combos, [`${providerDisplayAlias}/${model.id}`, `${providerStorageAlias}/${model.id}`, `${providerId}/${model.id}`])}
           />
         ))}
 
@@ -1553,6 +1562,7 @@ export default function ProviderDetailPage() {
               onDisable={() => handleDisableModel(model.id)}
               caps={getCaps(`${providerId}/${model.id}`)}
               thinkingSuffix={resolveThinkingSuffix(model.id)}
+              comboNames={comboNamesForModel(combos, [`${providerDisplayAlias}/${model.id}`, `${providerStorageAlias}/${model.id}`, `${providerId}/${model.id}`])}
             />
           );
         })}

@@ -27,8 +27,8 @@ describe("gpt-6 / gpt-5.4+ context windows", () => {
   // PROVIDER_CAPABILITIES, which outranks the pattern. Correcting the pattern must
   // leave them alone — that split is the whole point of the layering.
   it("leaves the gateways that truncate lower on their own numbers", () => {
-    expect(getCapabilitiesForModel("kiro", "gpt-5.6-luna").contextWindow).toBe(272000);
-    expect(getCapabilitiesForModel("kiro", "gpt-5.6-luna-thinking-agentic").contextWindow).toBe(272000);
+    expect(getCapabilitiesForModel("kiro", "gpt-5.6-luna").contextWindow).toBe(1000000);
+    expect(getCapabilitiesForModel("kiro", "gpt-5.6-luna-thinking-agentic").contextWindow).toBe(1000000);
     expect(getCapabilitiesForModel("codex", "gpt-5.6-luna").contextWindow).toBe(272000);
     expect(getCapabilitiesForModel("codex", "gpt-5.6-sol").contextWindow).toBe(372000);
     expect(getCapabilitiesForModel("codex", "gpt-6-astra").contextWindow).toBe(272000);
