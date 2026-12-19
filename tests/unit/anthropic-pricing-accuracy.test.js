@@ -106,7 +106,10 @@ describe("prices synced from models.dev", () => {
     invalidateCatalog();
   });
 
-  afterAll(() => fs.rmSync(dataDir, { recursive: true, force: true }));
+  afterAll(() => {
+    global._dbAdapter?.instance?.close();
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
 
   it("maps models.dev cost, including a context tier, to the pricing shape", () => {
     expect(toPricing(upstream.anthropic.models["claude-haiku-5-5"].cost)).toEqual({

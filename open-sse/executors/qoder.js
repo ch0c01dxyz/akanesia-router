@@ -35,7 +35,7 @@ import {
   QODER_CONTEXT_TIER_ENV,
   qoderInferenceBase,
 } from "../shared/qoder/constants.js";
-import { getQoderModelConfig, resolveQoderModels, isQoderPat, resolveQoderCredentials } from "../services/qoderModels.js";
+import { getQoderModelConfig, resolveQoderModels, isQoderPat, resolveQoderCredentials, QODER_HIDDEN_MODEL_IDS } from "../services/qoderModels.js";
 import { OPENAI_BLOCK, CLAUDE_BLOCK } from "../translator/schema/blocks.js";
 import { encodeDataUri } from "../translator/concerns/image.js";
 import { createQoderSseCoalescer } from "../shared/qoder/sse.js";
@@ -218,12 +218,25 @@ async function buildQoderRequestBody({ model, body, credentials, log, proxyOptio
     // not be populated yet on first ever call for this credential.
     const refreshed = await resolveQoderModels(credentials, { forceRefresh: true, log, proxyOptions, signal, region });
     const retried = refreshed?.rawConfigs.get(qoderKey);
-    if (!retried) {
+    if (retried) {
+      modelConfig = { ...retried, key: qoderKey };
+    } else if (refreshed && QODER_HIDDEN_MODEL_IDS.includes(qoderKey)) {
+      // The catalog can omit metadata for these known hidden models.
+      modelConfig = {
+        key: qoderKey,
+        display_name: qoderKey,
+        enable: true,
+        is_vl: false,
+        is_reasoning: false,
+        max_input_tokens: 131072,
+        max_output_tokens: 0,
+      };
+      log?.info?.("QODER", `no catalog config for "${qoderKey}" — using minimal stub`);
+    } else {
       throw new Error(
         `qoder: model_config for "${qoderKey}" not yet known (run a model list fetch or check upstream connectivity)`,
       );
     }
-    modelConfig = { ...retried, key: qoderKey };
   }
 
   const incoming = Array.isArray(body.messages)

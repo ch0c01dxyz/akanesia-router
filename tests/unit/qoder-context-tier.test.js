@@ -171,7 +171,7 @@ describe("applyQoderContextTier", () => {
 });
 
 describe("routableQoderModels", () => {
-  it("lists visible models first, then hidden (enable:false) catalog keys", () => {
+  it("lists visible models, hidden catalog keys, then known hidden models without metadata", () => {
     const catalog = {
       models: [{ id: "qmodel_38max", name: "Qwen3.8-Max" }],
       rawConfigs: new Map([
@@ -184,6 +184,10 @@ describe("routableQoderModels", () => {
       { id: "qmodel_38max", name: "Qwen3.8-Max", hidden: false },
       { id: "qfmodel", name: "Qwen Fast", hidden: true },
       { id: "dmodel", name: "dmodel", hidden: true },
+      { id: "fast", name: "fast", hidden: true },
+      { id: "qoduck", name: "qoduck", hidden: true },
+      { id: "sonus", name: "sonus", hidden: true },
+      { id: "cantus", name: "cantus", hidden: true },
     ]);
   });
 

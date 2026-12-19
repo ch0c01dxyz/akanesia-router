@@ -2,6 +2,18 @@ import { getUsageStats, statsEmitter, getActiveRequests, getActiveProviders } fr
 
 export const dynamic = "force-dynamic";
 
+// All listeners of one emitter event run synchronously and can share one read.
+function shareRead(read) {
+  let pending;
+  return () => pending ??= Promise.resolve().then(() => {
+    pending = undefined;
+    return read();
+  });
+}
+
+const readUsageStats = shareRead(getUsageStats);
+const readActiveRequests = shareRead(getActiveRequests);
+
 export async function GET() {
   const encoder = new TextEncoder();
   const state = { closed: false, keepalive: null, send: null, sendPending: null, sendActivity: null, cachedStats: null };
@@ -17,6 +29,7 @@ export async function GET() {
   const stream = new ReadableStream({
     async start(controller) {
       const fail = (error) => {
+        if (state.closed) return;
         cleanup();
         controller.error(error);
       };
@@ -39,12 +52,14 @@ export async function GET() {
         try {
           // Push lightweight update immediately so UI reflects changes fast
           if (state.cachedStats) {
-            const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
+            const { activeRequests, recentRequests, errorProvider } = await readActiveRequests();
+            if (state.closed) return;
             const quickStats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
             controller.enqueue(encoder.encode(`data: ${JSON.stringify(quickStats)}\n\n`));
           }
           // Then do full recalc and update cache
-          const stats = await getUsageStats();
+          const stats = await readUsageStats();
+          if (state.closed) return;
           state.cachedStats = stats;
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
         } catch (error) {
@@ -56,7 +71,8 @@ export async function GET() {
       state.sendPending = async () => {
         if (state.closed || !state.cachedStats) return;
         try {
-          const { activeRequests, recentRequests, errorProvider } = await getActiveRequests();
+          const { activeRequests, recentRequests, errorProvider } = await readActiveRequests();
+          if (state.closed) return;
           const stats = { ...state.cachedStats, activeRequests, recentRequests, errorProvider };
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(stats)}\n\n`));
         } catch (error) {

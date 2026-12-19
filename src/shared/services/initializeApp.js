@@ -35,6 +35,8 @@ process.setMaxListeners(20);
 // Defer heavy startup work so the first HTTP request (login → dashboard) isn't
 // starved by DB cleanup, cloudflared download, lsof/DNS probes and OAuth pings.
 const STARTUP_DEFER_MS = 3000;
+const SHUTDOWN_GRACE_MS = 5000;
+const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 };
 
 // Survive Next.js hot reload
 const g = global.__appSingleton ??= {
@@ -54,11 +56,13 @@ export async function initializeApp() {
     // Register cleanup + exit-respawn callback immediately so signals and
     // unexpected cloudflared exits are handled even during the deferred window.
     if (!g.signalHandlersRegistered) {
-      const cleanup = () => {
+      const cleanup = (signal) => {
         try { removeAllDNSEntriesSync(); } catch { /* best effort */ }
         try { killAllBridges(); } catch { /* best effort */ }
         killCloudflared();
-        process.exit();
+        // Next.js drains requests and exits with 128+signal; exiting here would
+        // cut that short and report a silent code 0. Force-exit only if it stalls.
+        setTimeout(() => process.exit(SIGNAL_EXIT_CODES[signal] ?? 1), SHUTDOWN_GRACE_MS).unref();
       };
       process.on("SIGINT", cleanup);
       process.on("SIGTERM", cleanup);

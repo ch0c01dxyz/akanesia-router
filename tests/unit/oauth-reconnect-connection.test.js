@@ -48,6 +48,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
+  global._dbAdapter?.instance?.close();
   if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
   if (originalDataDir === undefined) delete process.env.DATA_DIR;
   else process.env.DATA_DIR = originalDataDir;

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync } from "child_process";
-import { mkdtempSync, readFileSync } from "fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import path from "path";
 import net from "net";
@@ -30,8 +30,11 @@ describe("Cursor AgentService HTTP/2 through an HTTP proxy", () => {
     dir = mkdtempSync(path.join(tmpdir(), "cursor-h2-proxy-"));
     const keyPath = path.join(dir, "key.pem");
     const certPath = path.join(dir, "cert.pem");
+    const configPath = path.join(dir, "openssl.cnf");
+    writeFileSync(configPath, "[req]\ndistinguished_name = dn\n[dn]\n");
     execFileSync("openssl", [
       "req", "-x509", "-newkey", "rsa:2048",
+      "-config", configPath,
       "-keyout", keyPath,
       "-out", certPath,
       "-days", "1", "-nodes",
@@ -71,8 +74,9 @@ describe("Cursor AgentService HTTP/2 through an HTTP proxy", () => {
   });
 
   afterAll(async () => {
-    await new Promise((resolve) => proxy.close(resolve));
-    await new Promise((resolve) => origin.close(resolve));
+    if (proxy) await new Promise((resolve) => proxy.close(resolve));
+    if (origin) await new Promise((resolve) => origin.close(resolve));
+    if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
   it("tunnels the h2 request and returns the origin status", async () => {

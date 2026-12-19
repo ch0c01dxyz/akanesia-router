@@ -39,14 +39,16 @@ export async function createNodeSqliteAdapter(filePath) {
   if (typeof checkpointTimer.unref === "function") checkpointTimer.unref();
 
   function gracefulClose() {
+    clearInterval(checkpointTimer);
+    process.removeListener("exit", gracefulClose);
     try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch {}
     try { stmtCache.clear(); } catch {}
     try { db.close(); } catch {}
   }
-  const onShutdown = () => gracefulClose();
-  process.once("beforeExit", onShutdown);
-  process.once("SIGINT", () => { onShutdown(); process.exit(0); });
-  process.once("SIGTERM", () => { onShutdown(); process.exit(0); });
+  // Close on the final "exit" event only. A SIGINT/SIGTERM handler calling
+  // process.exit(0) here pre-empted Next.js' graceful shutdown and made every
+  // signal look like a clean, silent exit with code 0.
+  process.once("exit", gracefulClose);
 
   return {
     driver: "node:sqlite",
@@ -75,10 +77,7 @@ export async function createNodeSqliteAdapter(filePath) {
       }
     },
     checkpoint() { try { db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); } catch {} },
-    close() {
-      clearInterval(checkpointTimer);
-      gracefulClose();
-    },
+    close: gracefulClose,
     raw: db,
   };
 }

@@ -77,6 +77,9 @@ function pasangPenanganExitSekali() {
         // lalu kembalikan perilaku default agar shutdown tetap normal.
         flushSemuaPenulisChunkSinkron();
         try { process.removeListener(sinyal, penangan); } catch { /* abaikan */ }
+        // Re-raise hanya bila tak ada penangan lain (mis. Next.js). Di Windows
+        // process.kill(self) = TerminateProcess: mematikan proses tanpa jejak.
+        if (process.listenerCount(sinyal) > 0) return;
         try { process.kill(process.pid, sinyal); } catch { /* abaikan */ }
       };
       process.on(sinyal, penangan);

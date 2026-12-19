@@ -21,7 +21,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { ADAPTER_DEFS } from "./adapterDefs.js";
 import { ADAPTER_MANIFEST } from "./adapters.manifest.js";
 
@@ -31,10 +31,11 @@ function cariDirektoriExecutors() {
   const kandidat = [
     path.join(process.cwd(), "open-sse", "executors"),
     path.join(process.cwd(), ".next", "standalone", "open-sse", "executors"),
+    path.dirname(fileURLToPath(import.meta.url)),
   ];
   for (const dir of kandidat) {
     try {
-      if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) return dir;
+      if (fs.statSync(path.join(dir, "default.js")).isFile()) return dir;
     } catch {
       // abaikan kandidat yang tidak bisa dibaca, lanjut ke berikutnya
     }

@@ -9,8 +9,7 @@
   "scripts": {
     "dev": "next dev --port 20127",
     "dev:webpack": "next dev --webpack --port 20127",
-    "build": "next build --webpack",
-    "postbuild": "node scripts/copy-standalone-assets.mjs",
+    "build": "next build --webpack && node scripts/copy-standalone-assets.mjs",
     "postbuild:bun": "node scripts/copy-standalone-assets.mjs",
     "start": "node --no-warnings custom-server.js --port 20127",
     "dev:bun": "bun --bun next dev --webpack --port 20127",

@@ -1,5 +1,11 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
+    const [{ installProcessExitReporter }, { DATA_DIR }] = await Promise.all([
+      import("@/lib/processExitReporter.js"),
+      import("@/lib/dataDir.js"),
+    ]);
+    installProcessExitReporter({ dataDir: DATA_DIR });
+
     const { initConsoleLogCapture } = await import("@/lib/consoleLogBuffer");
     initConsoleLogCapture();
 

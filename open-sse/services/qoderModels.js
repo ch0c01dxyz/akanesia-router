@@ -39,6 +39,7 @@ const FETCH_TIMEOUT_MS = 15_000;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1h, same as the Kiro catalog
 
 const PAT_PREFIX = "pt-";
+export const QODER_HIDDEN_MODEL_IDS = Object.freeze(["fast", "qoduck", "sonus", "cantus"]);
 
 // PAT → job-token cache: a job token is short-lived (24h), so we keep it per
 // PAT and re-exchange once it is within 5 minutes of expiry.
@@ -376,6 +377,12 @@ export function routableQoderModels(catalog) {
     if (!key || seen.has(key)) continue;
     seen.add(key);
     out.push({ id: key, name: cfg?.display_name || key, hidden: true });
+  }
+  for (const hidden of QODER_HIDDEN_MODEL_IDS) {
+    if (!seen.has(hidden)) {
+      seen.add(hidden);
+      out.push({ id: hidden, name: hidden, hidden: true });
+    }
   }
   return out;
 }
