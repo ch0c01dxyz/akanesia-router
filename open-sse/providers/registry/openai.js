@@ -28,6 +28,11 @@ export default {
     forceStream: true,
   },
   models: [
+    // OpenAI API only — bare id must NOT be registered as Codex-native
+    // (upstream withdrew that, 9c0a97595a; Codex serves it via cx/ prefix).
+    // Entitlement per account UNKNOWN. Routed to /v1/responses by family
+    // (tools + reasoning_effort are rejected on Chat Completions, #22705).
+    { id: "gpt-6.3-astra", name: "GPT-6.3 Astra", contextLength: 1050000, maxOutputTokens: 128000 },
     { id: "gpt-6.2-sol", name: "GPT-6.2 Sol" },
     { id: "gpt-6.2-astra", name: "GPT-6.2 Astra" },
     { id: "gpt-6.1-sol", name: "GPT-6.1 Sol" },

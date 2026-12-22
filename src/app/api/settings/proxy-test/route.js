@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
 import { testProxyUrl } from "@/lib/network/proxyTest";
+import { getSettings } from "@/lib/localDb";
+import { restoreProxyUrlCredentials } from "../proxyUrlRedact.js";
 
 export async function POST(request) {
   try {
     const body = await request.json();
+    // Form menampilkan URL ter-redaksi; placeholder "***" diuji dengan
+    // kredensial tersimpan, bukan literal "***".
+    let proxyUrl = body?.proxyUrl;
+    if (typeof proxyUrl === "string" && proxyUrl.includes("***")) {
+      const settings = await getSettings().catch(() => null);
+      proxyUrl = restoreProxyUrlCredentials(proxyUrl, settings?.outboundProxyUrl);
+    }
     const result = await testProxyUrl({
-      proxyUrl: body?.proxyUrl,
+      proxyUrl,
       testUrl: body?.testUrl,
       timeoutMs: body?.timeoutMs,
     });

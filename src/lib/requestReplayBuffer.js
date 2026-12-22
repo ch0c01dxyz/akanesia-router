@@ -48,7 +48,7 @@ const SENSITIVE_BODY_KEYS = new Set([
 ]);
 
 // Nama query param URL yang value-nya di-redact untuk tampilan.
-const SENSITIVE_QUERY_PATTERN = /(key|token|secret|auth|signature|password)/i;
+const SENSITIVE_QUERY_PATTERN = /(key|token|secret|auth|sig|signature|password|credential)/i;
 
 // Batas kedalaman rekursi redaksi agar body jahat tidak menyebabkan stack overflow.
 const MAX_REDACT_DEPTH = 12;
@@ -138,6 +138,8 @@ export function redactBody(body) {
 export function redactUrl(url) {
   if (!url || typeof url !== "string") return "";
   const redactParams = (u) => {
+    // Kredensial userinfo (https://user:pass@host) tidak boleh masuk log.
+    if (u.password) u.password = REDACTED;
     for (const nama of [...u.searchParams.keys()]) {
       if (SENSITIVE_QUERY_PATTERN.test(nama)) u.searchParams.set(nama, REDACTED);
     }
@@ -162,7 +164,7 @@ export function redactUrl(url) {
   // Bukan URL sama sekali: redact pola query manual (fail-closed).
   return url
     .slice(0, 2048)
-    .replace(/([?&][^=&#]*(?:key|token|secret|auth|signature|password)[^=&#]*=)[^&#]*/gi, `$1${REDACTED}`);
+    .replace(/([?&][^=&#]*(?:key|token|secret|auth|sig|signature|password|credential)[^=&#]*=)[^&#]*/gi, `$1${REDACTED}`);
 }
 
 // Panjang minimum agar tidak me-redact string umum yang pendek;

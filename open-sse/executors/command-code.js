@@ -17,6 +17,7 @@ import {
   sanitizeReasoningEffortForCommandCode,
   applyReasoningEffortRecovery,
 } from "./command-code/reasoningEffort.js";
+import { commandCodeSessionId, providerConversationParams } from "./command-code/sessionId.js";
 
 export const COMMAND_CODE_VERSION = process.env.COMMAND_CODE_VERSION?.trim() || "1.15.1";
 
@@ -120,7 +121,10 @@ const COMMAND_CODE_BARE_MODEL_VENDOR_PREFIX = {
 function normalizeCommandCodeWireModel(model) {
   const trimmed = String(model || "").trim();
   if (!trimmed) return trimmed;
-  const bare = trimmed.replace(/^(?:command-code|cmd)\//, "");
+  // Own prefix may repeat or differ in case (`cmd/cmd/claude-opus-5`,
+  // `CMD/claude-opus-5`); strip all of them so the wire id matches the
+  // endpoint/body-format decision (OmniRoute a684a7c9ea).
+  const bare = trimmed.replace(/^(?:(?:command-code|cmd)\/)+/i, "");
   if (bare.includes("/")) return bare;
   return COMMAND_CODE_BARE_MODEL_VENDOR_PREFIX[bare] ?? bare;
 }
@@ -923,7 +927,8 @@ export class CommandCodeOmniExecutor extends BaseExecutor {
    * Rebuilds the body in Command Code's CLI shape and posts to /alpha/generate.
    */
   async executeCliFallback(input) {
-    const { model, sanitizedBody, stream, apiKey, signal, upstreamExtraHeaders, log } = input;
+    const { model, sanitizedBody, stream, apiKey, signal, upstreamExtraHeaders, log, sessionId } =
+      input;
     const cliUrl = this.buildCliUrl();
     const cliHeaders = {
       "Content-Type": "application/json",
@@ -933,7 +938,9 @@ export class CommandCodeOmniExecutor extends BaseExecutor {
       "x-project-slug": "pi-cc",
       "x-taste-learning": "false",
       "x-co-flag": "false",
-      "x-session-id": randomUUID(),
+      // Same conversation-stable id as the Provider API header; a fresh id
+      // per request would defeat the upstream prompt cache.
+      "x-session-id": sessionId || randomUUID(),
     };
     mergeUpstreamExtraHeaders(cliHeaders, upstreamExtraHeaders);
 
@@ -1003,10 +1010,21 @@ export class CommandCodeOmniExecutor extends BaseExecutor {
     // honored; the chat endpoint silently drops it.
     const url = isResponsesShapedBody(transformedBody) ? this.buildResponsesUrl() : this.buildUrl();
 
+    // Per-conversation session id, required on every Provider API endpoint
+    // from 2026-12-23 UTC (400 session_id_required without it). Derived from
+    // the initial body; set before custom connection headers so an explicit
+    // operator header still overrides it.
+    const sessionId = commandCodeSessionId({
+      body: sanitizedBody,
+      params: providerConversationParams(initialTransformedBody),
+      clientHeaders: credentials?.rawHeaders,
+      tenantKey: credentials?.connectionId || apiKey,
+    });
     const headers = {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
       Accept: stream ? "text/event-stream" : "application/json",
+      "CommandCode-Session-Id": sessionId,
     };
     mergeUpstreamExtraHeaders(headers, upstreamExtraHeaders);
 
@@ -1055,6 +1073,7 @@ export class CommandCodeOmniExecutor extends BaseExecutor {
           signal,
           upstreamExtraHeaders,
           log,
+          sessionId,
         });
       }
     }

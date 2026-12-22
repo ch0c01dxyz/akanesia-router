@@ -21,6 +21,7 @@ import {
 import { deriveSessionId, toNumericSessionId } from "../../utils/sessionManager.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK, CLAUDE_BLOCK } from "../schema/index.js";
 import { isGemini4Model } from "../../providers/capabilities.js";
+import { openaiStopToGemini, openaiToolChoiceToGemini } from "../concerns/geminiRequestParams.js";
 
 // Sanitize function names for Gemini API.
 // Gemini requires: starts with [a-zA-Z_], followed by [a-zA-Z0-9_.:\-], max 64 chars.
@@ -96,6 +97,8 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
   if (body.max_tokens !== undefined) {
     result.generationConfig.maxOutputTokens = body.max_tokens;
   }
+  const stopSequences = openaiStopToGemini(body.stop);
+  if (stopSequences) result.generationConfig.stopSequences = stopSequences;
 
   // Build tool_call_id -> name map
   const tcID2Name = {};
@@ -306,6 +309,11 @@ function openaiToGeminiBase(model, body, stream, signature = DEFAULT_THINKING_AG
     }
   }
 
+  if (result.tools?.length > 0) {
+    const toolConfig = openaiToolChoiceToGemini(body.tool_choice);
+    if (toolConfig) result.toolConfig = toolConfig;
+  }
+
   result.contents = normalizeGeminiContents(result.contents);
   return result;
 }
@@ -369,7 +377,7 @@ function wrapInCloudCodeEnvelope(model, geminiCLI, credentials = null, isAntigra
   }
 
   if (geminiCLI.tools?.length > 0) {
-    envelope.request.toolConfig = {
+    envelope.request.toolConfig = geminiCLI.toolConfig || {
       functionCallingConfig: { mode: "VALIDATED" }
     };
   }

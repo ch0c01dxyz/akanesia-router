@@ -199,6 +199,65 @@ export async function assertPublicUrlResolved(rawUrl) {
   }
 }
 
+function isBlockedAddress(address, family) {
+  return family === 4
+    ? isBlockedIpv4(address)
+    : isBlockedIpv6Groups(parseIPv6ToGroups(address) || []);
+}
+
+/**
+ * Lookup DNS connect-time yang memvalidasi hasil resolusi yang BENAR-BENAR
+ * dipakai socket. Menutup celah TOCTOU DNS-rebinding pada pola
+ * cek-lalu-fetch: assertPublicUrlResolved me-resolve sekali untuk cek, lalu
+ * fetch me-resolve ulang saat connect — jawaban DNS kedua bisa menunjuk
+ * alamat internal. Di sini validasi dan koneksi memakai resolusi yang sama,
+ * dan kegagalan resolusi fail-closed (error, bukan lolos).
+ * `lookupAll` bisa di-inject untuk test.
+ */
+export function createGuardedLookup(lookupAll = (host) => dns.promises.lookup(host, { all: true, verbatim: true })) {
+  return (hostname, options, callback) => {
+    const host = normalizeHost(String(hostname || ""));
+    if (isBlockedHost(host)) {
+      callback(new Error("Blocked URL: internal host"));
+      return;
+    }
+    const bracketless = host.replace(/^\[|\]$/g, "");
+    const literalFamily = ipv4ToInt(bracketless) !== null ? 4 : bracketless.includes(":") ? 6 : 0;
+    if (literalFamily) {
+      // IP literal sudah divalidasi isBlockedHost di atas.
+      if (options?.all) callback(null, [{ address: bracketless, family: literalFamily }]);
+      else callback(null, bracketless, literalFamily);
+      return;
+    }
+    lookupAll(host).then(
+      (addresses) => {
+        const list = Array.isArray(addresses) ? addresses : [];
+        if (list.length === 0 || list.some(({ address, family }) => isBlockedAddress(address, family))) {
+          callback(new Error("Blocked URL: hostname resolves to an internal host"));
+          return;
+        }
+        if (options?.all) callback(null, list);
+        else callback(null, list[0].address, list[0].family);
+      },
+      (err) => callback(err instanceof Error ? err : new Error(String(err))),
+    );
+  };
+}
+
+// Satu Agent bersama: lookup-nya stateless, pooling per-origin diurus undici.
+// SNI/validasi sertifikat tetap memakai hostname URL (default undici).
+let guardedAgent = null;
+async function getGuardedAgent() {
+  if (!guardedAgent) {
+    const { Agent } = await import("undici");
+    guardedAgent = new Agent({
+      connect: { lookup: createGuardedLookup(), autoSelectFamily: true, autoSelectFamilyAttemptTimeout: 250 },
+      maxHeaderSize: 128 * 1024,
+    });
+  }
+  return guardedAgent;
+}
+
 // True when the URL's origin is one the caller vouches for (an admin/deployment
 // configured endpoint, e.g. a self-hosted SearXNG on loopback or a private
 // Docker network). Such origins skip the public-only rule; nothing else does.
@@ -227,7 +286,13 @@ export async function fetchPublic(url, init = {}, { maxRedirects = 5, trustedOri
   await assertAllowed(url);
   let currentUrl = url;
   for (let hop = 0; ; hop++) {
-    const res = await fetch(currentUrl, { ...init, redirect: "manual" });
+    // Hop tidak tepercaya dipin ke resolusi tervalidasi (guarded lookup);
+    // origin tepercaya (LAN/self-hosted yang dikonfigurasi operator) tetap
+    // memakai jalur biasa agar provider LAN sah tidak terblokir.
+    const dispatcher = isTrustedOrigin(currentUrl, trustedOrigins)
+      ? init.dispatcher
+      : await getGuardedAgent();
+    const res = await fetch(currentUrl, { ...init, dispatcher, redirect: "manual" });
     const isRedirect = res.status >= 300 && res.status < 400;
     const location = isRedirect ? res.headers.get("location") : null;
     if (!location) return res;

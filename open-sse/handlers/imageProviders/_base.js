@@ -6,7 +6,29 @@ import { MAX_IMAGE_BYTES, FETCH_TIMEOUT_MS } from "../../config/mediaConfig.js";
 export const POLL_INTERVAL_MS = 1500;
 export const POLL_TIMEOUT_MS = 120000;
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+export const sleep = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) {
+    reject(signal.reason || new Error("Aborted"));
+    return;
+  }
+  const timer = setTimeout(() => {
+    signal?.removeEventListener?.("abort", onAbort);
+    resolve();
+  }, ms);
+  const onAbort = () => {
+    clearTimeout(timer);
+    reject(signal.reason || new Error("Aborted"));
+  };
+  signal?.addEventListener?.("abort", onAbort, { once: true });
+});
+
+// Clamp jumlah image per request (OpenAI n maks 10): n raksasa dari klien
+// tidak diteruskan mentah ke provider lokal.
+export function clampImageCount(n) {
+  const value = Math.floor(Number(n));
+  if (!Number.isFinite(value) || value < 1) return 1;
+  return Math.min(value, 10);
+}
 
 // Map OpenAI size to provider-specific aspect ratio
 export function sizeToAspectRatio(size) {

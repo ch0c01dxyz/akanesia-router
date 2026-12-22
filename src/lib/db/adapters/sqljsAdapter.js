@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import initSqlJs from "sql.js";
 import { PRAGMA_SQL } from "../schema.js";
+import { writeFileAtomicSync } from "../atomicFile.js";
 
 let SQL = null;
 
@@ -23,7 +24,8 @@ export async function createSqlJsAdapter(filePath) {
 
   function persist() {
     const data = db.export();
-    fs.writeFileSync(filePath, Buffer.from(data));
+    // Atomik (temp+fsync+rename): crash di tengah tulis tidak mengorupsi DB.
+    writeFileAtomicSync(filePath, Buffer.from(data));
     dirty = false;
   }
 

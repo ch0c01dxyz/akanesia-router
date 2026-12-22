@@ -9,6 +9,8 @@ import { buildKiroIdentityHeaders } from "../shared/kiroIdentity.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { stripUnsupportedParams } from "../translator/concerns/paramSupport.js";
+import { isOpenAIResponsesFamilyModel } from "../config/providerModels.js";
+import { commandCodeSessionId } from "./command-code/sessionId.js";
 import { extractClaudeSessionIdFromUserId, finalizeClaudeRequest, applyClaudeRequestHeaders, isOfficialAnthropicBase, needsClaudeIdentity, ensureClaudeAccountIdentity } from "../utils/claudeCloaking.js";
 import { wantsGeminiLongDecode, withGeminiLongDecode } from "../utils/geminiLongDecode.js";
 import { applyCustomHeaders } from "../../src/shared/utils/customHeaders.js";
@@ -193,6 +195,13 @@ export class DefaultExecutor extends BaseExecutor {
       return `${this.config.baseUrl}${this.config.urlSuffix}`;
     }
     const url = this.config.baseUrl;
+    // URL must follow the Responses body for GPT-6/5.6+ on the openai
+    // provider (getModelTargetFormat routes that family to Responses;
+    // posting it to /chat/completions 400s on tools + reasoning_effort).
+    if (this.provider === "openai" && isOpenAIResponsesFamilyModel(model)
+      && url?.endsWith("/chat/completions")) {
+      return `${url.slice(0, -"/chat/completions".length)}/responses`;
+    }
     if (url?.includes("{accountId}")) {
       const accountId = credentials?.providerSpecificData?.accountId;
       if (!accountId) throw new Error(`${this.provider} requires accountId in providerSpecificData`);
@@ -275,6 +284,24 @@ export class DefaultExecutor extends BaseExecutor {
             }
           }
         }
+      }
+    }
+
+    // xAI routes to the server holding the conversation's cached prefix by
+    // x-grok-conv-id (OmniRoute e347fc368f). One hashed id per conversation
+    // + account; no conversation identity → send none. Custom headers below
+    // still override.
+    if (this.provider === "xai" && body && typeof body === "object") {
+      const hasIdentity = body.prompt_cache_key || body.session_id || body.conversation_id
+        || (Array.isArray(body.messages) && body.messages.length > 0)
+        || body.input !== undefined
+        || credentials?.rawHeaders?.["x-session-id"];
+      if (hasIdentity) {
+        headers["x-grok-conv-id"] = commandCodeSessionId({
+          body,
+          clientHeaders: credentials?.rawHeaders,
+          tenantKey: `xai:${credentials?.connectionId || credentials?.apiKey || ""}`,
+        });
       }
     }
 

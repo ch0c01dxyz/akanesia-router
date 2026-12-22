@@ -5,9 +5,24 @@ import { getCapabilitiesForModel } from "../../providers/capabilities.js";
 
 // Each rule: optional provider, regex match on model, list of params to drop.
 // A param is removed only when it is present (!== undefined).
+// Adaptive-only Claude (Opus 4.7+, Sonnet 5+, Fable 5+, Haiku 5.5) answer
+// 400 to temperature/top_p/top_k on every host (OmniRoute 399d9283bc).
+// Dotted and dashed spellings, vendor-prefixed ids included.
+export function isAdaptiveOnlyClaude(model) {
+  const m = String(model || "").toLowerCase()
+    .match(/claude-(opus|sonnet|fable|haiku)-(\d+)(?:[.-](\d+))?/);
+  if (!m) return false;
+  const major = Number(m[2]);
+  const minor = Number(m[3] || 0);
+  if (m[1] === "opus") return major > 4 || (major === 4 && minor >= 7);
+  if (m[1] === "haiku") return major > 5 || (major === 5 && minor >= 5);
+  return major >= 5;
+}
+
 const STRIP_RULES = [
   // All Claude models: temperature deprecated/rejected upstream (Anthropic 400). #1748
   { match: /claude/i, drop: ["temperature"] },
+  { match: isAdaptiveOnlyClaude, drop: ["top_p", "top_k"] },
   // GitHub Copilot gpt-5.4: temperature unsupported.
   { provider: "github", match: /gpt-5\.4/i, drop: ["temperature"] },
   // GitHub Copilot Claude (except opus/sonnet 4.6): thinking + reasoning_effort rejected. #713

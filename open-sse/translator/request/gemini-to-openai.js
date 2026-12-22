@@ -3,6 +3,7 @@ import { FORMATS } from "../formats.js";
 import { adjustMaxTokens } from "../formats/maxTokens.js";
 import { encodeDataUri } from "../concerns/image.js";
 import { collapseTextParts } from "../concerns/message.js";
+import { applyGeminiStopAndToolChoice, geminiFileDataToOpenAI } from "../concerns/geminiRequestParams.js";
 import { ROLE, GEMINI_ROLE, OPENAI_BLOCK } from "../schema/index.js";
 
 // Convert Gemini request to OpenAI format
@@ -69,6 +70,8 @@ export function geminiToOpenAIRequest(model, body, stream) {
     }
   }
 
+  applyGeminiStopAndToolChoice(result, body.generationConfig, body.toolConfig);
+
   return result;
 }
 
@@ -98,6 +101,11 @@ function convertGeminiContent(content) {
       });
     }
 
+    if (part.fileData) {
+      const media = geminiFileDataToOpenAI(part);
+      if (media) parts.push(media);
+    }
+
     if (part.functionCall) {
       // Gemini lacks a native call id; derive a deterministic one from the name so the
       // matching functionResponse maps to the same tool_call_id (providers require pairing).
@@ -124,7 +132,7 @@ function convertGeminiContent(content) {
   if (toolCalls.length > 0) {
     message = { role: ROLE.ASSISTANT };
     if (parts.length > 0) {
-      message.content = parts.length === 1 ? parts[0].text : parts;
+      message.content = parts.length === 1 && parts[0].type === OPENAI_BLOCK.TEXT ? parts[0].text : parts;
     }
     message.tool_calls = toolCalls;
   } else if (parts.length > 0) {

@@ -16,7 +16,7 @@ vi.mock("open-sse/services/tokenRefresh.js", async (importOriginal) => {
   return { ...actual, refreshTokenByProvider: vi.fn(), refreshVertexToken: vi.fn() };
 });
 
-import { handleVideoProxyCore, getVideoConfig } from "open-sse/handlers/videoCore.js";
+import { handleVideoProxyCore, getVideoConfig, readBoundedText } from "open-sse/handlers/videoCore.js";
 import { refreshVertexToken } from "open-sse/services/tokenRefresh.js";
 import { PROVIDER_MEDIA, PROVIDER_MODELS } from "open-sse/providers/index.js";
 
@@ -292,5 +292,28 @@ describe("vertex (veo) video adapter", () => {
     });
     expect(result.status).toBe(400);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe("cap body respons provider video", () => {
+  it("body di bawah cap terbaca utuh", async () => {
+    const res = new Response(JSON.stringify({ id: "job-1" }));
+    expect(await readBoundedText(res, 1024)).toBe('{"id":"job-1"}');
+  });
+
+  it("body chunked di atas cap mengembalikan null (bukan buffer tanpa batas)", async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("x".repeat(600)));
+        controller.enqueue(new TextEncoder().encode("y".repeat(600)));
+        controller.close();
+      },
+    });
+    expect(await readBoundedText(new Response(stream), 1024)).toBeNull();
+  });
+
+  it("Content-Length di atas cap langsung null", async () => {
+    const res = new Response("{}", { headers: { "Content-Length": "2048" } });
+    expect(await readBoundedText(res, 1024)).toBeNull();
   });
 });

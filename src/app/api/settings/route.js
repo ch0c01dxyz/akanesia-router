@@ -5,6 +5,7 @@ import { applyOutboundProxyEnv } from "@/lib/network/outboundProxy";
 import { resetComboRotation } from "open-sse/services/combo.js";
 import { normalizeProviderOverridesMap } from "@/lib/providerOverrides";
 import bcrypt from "bcryptjs";
+import { redactProxyUrlCredentials, restoreProxyUrlCredentials } from "./proxyUrlRedact.js";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -22,6 +23,7 @@ export async function GET() {
     // mitmSudoEncrypted ikut disaring: sudo password terenkripsi reversibel,
     // dan tidak ada komponen dashboard yang membacanya dari respons ini.
     const { password, oidcClientSecret, mitmSudoEncrypted, ...safeSettings } = settings;
+    safeSettings.outboundProxyUrl = redactProxyUrlCredentials(safeSettings.outboundProxyUrl);
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     
     const enableRequestLogs = process.env.ENABLE_REQUEST_LOGS === "true";
@@ -91,6 +93,13 @@ export async function PATCH(request) {
       }
     }
 
+    // Form dashboard menampilkan outboundProxyUrl ter-redaksi ("***"); kiriman
+    // balik placeholder itu berarti pertahankan kredensial tersimpan.
+    if (typeof body.outboundProxyUrl === "string" && body.outboundProxyUrl.includes("***")) {
+      const current = await getSettings();
+      body.outboundProxyUrl = restoreProxyUrlCredentials(body.outboundProxyUrl, current.outboundProxyUrl);
+    }
+
     const settings = await updateSettings(body);
 
     // Apply outbound proxy settings immediately (no restart required)
@@ -141,6 +150,7 @@ export async function PATCH(request) {
     }
 
     const { password, oidcClientSecret, mitmSudoEncrypted, ...safeSettings } = settings;
+    safeSettings.outboundProxyUrl = redactProxyUrlCredentials(safeSettings.outboundProxyUrl);
     safeSettings.oidcConfigured = !!(safeSettings.oidcIssuerUrl && safeSettings.oidcClientId && oidcClientSecret);
     return NextResponse.json(safeSettings, { headers: SETTINGS_RESPONSE_HEADERS });
   } catch (error) {

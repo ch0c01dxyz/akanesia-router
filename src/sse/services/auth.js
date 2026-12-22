@@ -9,6 +9,8 @@ import {
   isAccountVerificationError,
   isConcurrencyLimit429,
   isContentPolicyRefusal,
+  isContextOverflowError,
+  isTransportCutError,
   isMalformedToolCallArgumentsError,
   isRequestLargerThanRateLimit,
 } from "open-sse/config/errorConfig.js";
@@ -333,8 +335,15 @@ export async function markAccountUnavailable(connectionId, status, errorText, pr
   if (isContentPolicyRefusal(status, errorText) || isRequestLargerThanRateLimit(status, errorText)) {
     return { shouldFallback: false, cooldownMs: 0 };
   }
-  if (isConcurrencyLimit429(status, errorText) || isMalformedToolCallArgumentsError(errorText)) {
+  if (isConcurrencyLimit429(status, errorText) || isMalformedToolCallArgumentsError(errorText)
+    || isTransportCutError(status, errorText)) {
     return { shouldFallback: true, cooldownMs: 0 };
+  }
+  // Context overflow: semua akun model yang sama akan gagal sama, jadi
+  // jangan rotasi akun; failover antar-model ditangani combo lewat
+  // checkFallbackError. Tanpa cooldown — akunnya sehat.
+  if (isContextOverflowError(status, errorText)) {
+    return { shouldFallback: false, cooldownMs: 0 };
   }
 
   const connections = await getProviderConnections({ provider });

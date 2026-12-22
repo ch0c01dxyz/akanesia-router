@@ -37,6 +37,7 @@ export async function handleImageGenerationCore({
   onCredentialsRefreshed,
   onRequestSuccess,
   onUsage,
+  signal,
 }) {
   const { provider, model } = modelInfo;
 
@@ -199,6 +200,7 @@ export async function handleImageGenerationCore({
         requestBody,
         model,
         body,
+        signal,
       });
       // Codex streaming case: returns an SSE Response directly
       if (parsed?.sseResponse) {
@@ -208,6 +210,11 @@ export async function handleImageGenerationCore({
       parsed = await providerResponse.json();
     }
   } catch (parseError) {
+    // Abort klien saat polling async bukan kegagalan provider: 499 agar
+    // jalur fallback tidak mencoba akun lain dan membakar job baru.
+    if (signal?.aborted) {
+      return createErrorResult(HTTP_STATUS.CLIENT_CLOSED_REQUEST, "Request aborted");
+    }
     return createErrorResult(HTTP_STATUS.BAD_GATEWAY, parseError.message || `Invalid response from ${provider}`);
   }
 

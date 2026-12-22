@@ -1,4 +1,12 @@
-import { ERROR_RULES, BACKOFF_CONFIG, TRANSIENT_COOLDOWN_MS } from "../config/errorConfig.js";
+import {
+  ERROR_RULES,
+  BACKOFF_CONFIG,
+  TRANSIENT_COOLDOWN_MS,
+  MAX_RATE_LIMIT_COOLDOWN_MS,
+  isContextOverflowError,
+  isTransportCutError,
+  parseTryAgainInMs,
+} from "../config/errorConfig.js";
 import { matchOperatorProviderErrorRule } from "../config/providerErrorRules.js";
 
 /**
@@ -52,6 +60,21 @@ function checkFallbackErrorWithoutOperatorRules(status, errorText, backoffLevel 
   const lowerError = errorText
     ? (typeof errorText === "string" ? errorText : JSON.stringify(errorText)).toLowerCase()
     : "";
+
+  // Context overflow & putus transport pasca-commit/idle: failover ke
+  // akun/model berikut tanpa menghukum akun ini (cooldown 0).
+  if (isContextOverflowError(status, errorText) || isTransportCutError(status, errorText)) {
+    return { shouldFallback: true, cooldownMs: 0, requestScoped: true };
+  }
+
+  // 429 berprosa "Try again in N seconds": jeda yang diminta upstream,
+  // di-cap seperti cooldown rate-limit generik.
+  if (Number(status) === 429) {
+    const hintMs = parseTryAgainInMs(typeof errorText === "string" ? errorText : "");
+    if (hintMs !== null) {
+      return { shouldFallback: true, cooldownMs: Math.min(hintMs, MAX_RATE_LIMIT_COOLDOWN_MS) };
+    }
+  }
 
   for (const rule of ERROR_RULES) {
     if (rule.provider && rule.provider !== provider) continue;

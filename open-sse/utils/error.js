@@ -1,4 +1,10 @@
-import { ERROR_TYPES, DEFAULT_ERROR_MESSAGES, isAccountVerificationError } from "../config/errorConfig.js";
+import {
+  ERROR_TYPES,
+  DEFAULT_ERROR_MESSAGES,
+  MAX_RATE_LIMIT_COOLDOWN_MS,
+  isAccountVerificationError,
+  parseTryAgainInMs,
+} from "../config/errorConfig.js";
 import { bacaBodyTerbatas } from "./bacaBodyTerbatas.js";
 import { upstreamRetryResetMs } from "./upstreamHeaders.js";
 
@@ -33,12 +39,18 @@ export function buildErrorBody(statusCode, message, errorCode = null) {
  * @returns {Response} HTTP Response object
  */
 export function errorResponse(statusCode, message, extraHeaders = null, errorCode = null) {
+  // Body error dibangun ulang di sini: Content-Length warisan upstream
+  // (bila pemanggil meneruskannya) tidak lagi cocok dan bisa membuat
+  // klien hang/terpotong — buang selalu.
+  const safeExtra = extraHeaders
+    ? Object.fromEntries(Object.entries(extraHeaders).filter(([k]) => k.toLowerCase() !== "content-length"))
+    : null;
   return new Response(JSON.stringify(buildErrorBody(statusCode, message, errorCode)), {
     status: statusCode,
     headers: {
       "Content-Type": "application/json",
       "Access-Control-Allow-Origin": "*",
-      ...extraHeaders
+      ...safeExtra
     }
   });
 }
@@ -76,8 +88,10 @@ export async function parseUpstreamError(response, executor = null) {
       const parsed = executor.parseError(response, bodyText);
       if (parsed && typeof parsed === "object") {
         const msg = parsed.message || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
+        const hintMs = response.status === 429 ? parseTryAgainInMs(msg) : null;
         return { statusCode: parsed.status || response.status, message: msg,
-          resetsAtMs: parsed.resetsAtMs ?? retryResetMs ?? undefined };
+          resetsAtMs: parsed.resetsAtMs ?? retryResetMs
+            ?? (hintMs !== null ? Date.now() + Math.min(hintMs, MAX_RATE_LIMIT_COOLDOWN_MS) : undefined) };
       }
     } catch { /* fall through to default parsing */ }
   }
@@ -92,8 +106,16 @@ export async function parseUpstreamError(response, executor = null) {
   const messageStr = typeof message === "string" ? message : JSON.stringify(message);
   const finalMessage = messageStr || DEFAULT_ERROR_MESSAGES[response.status] || `Upstream error: ${response.status}`;
 
+  // 429 tanpa Retry-After tapi berprosa "Try again in N seconds": pakai
+  // jeda itu (di-cap cooldown rate-limit generik) sebagai resetsAtMs.
+  let resetsAtMs = retryResetMs;
+  if (!resetsAtMs && response.status === 429) {
+    const hintMs = parseTryAgainInMs(finalMessage);
+    if (hintMs !== null) resetsAtMs = Date.now() + Math.min(hintMs, MAX_RATE_LIMIT_COOLDOWN_MS);
+  }
+
   return { statusCode: response.status, message: finalMessage,
-    ...(retryResetMs ? { resetsAtMs: retryResetMs } : {}) };
+    ...(resetsAtMs ? { resetsAtMs } : {}) };
 }
 
 /**

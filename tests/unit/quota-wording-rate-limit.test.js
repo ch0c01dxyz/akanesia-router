@@ -60,8 +60,10 @@ describe("checkFallbackError — provider quota wording (issues #5981/#5982)", (
     expect(checkFallbackError(413, "Payload too large for the endpoint")).toEqual({
       shouldFallback: false, cooldownMs: 0, requestScoped: true,
     });
+    // Context overflow is the exception: fail over to a larger-context
+    // model without punishing this account (cooldown 0, request-scoped).
     expect(checkFallbackError(400, "This model's maximum context length is 1048576 tokens")).toEqual({
-      shouldFallback: false, cooldownMs: 0, requestScoped: true,
+      shouldFallback: true, cooldownMs: 0, requestScoped: true,
     });
   });
 

@@ -24,6 +24,8 @@ import {
   probeRunAsync,
   findOnPathAsync,
   execFileOutputAsync,
+  buildWindowsShimSpawn,
+  WINDOWS_SHIM_ENV_VAR,
 } from "@/lib/platform.js";
 
 let tmpDir;
@@ -185,5 +187,23 @@ describe("varian async (tidak blokir event loop)", () => {
     await new Promise((r) => setTimeout(() => { ticked = true; r(); }, 50));
     expect(ticked).toBe(true);
     expect(await slow).toBe(false);
+  });
+});
+
+describe("buildWindowsShimSpawn (.cmd shim via environment)", () => {
+  it("path shim berspasi travels di env, bukan command line", () => {
+    const shimPath = "C:\\Users\\First Last\\AppData\\Roaming\\npm\\kilo.cmd";
+    const spec = buildWindowsShimSpawn(shimPath, ["--version"], { ComSpec: "C:\\Windows\\System32\\cmd.exe" });
+    expect(spec.file).toBe("C:\\Windows\\System32\\cmd.exe");
+    expect(spec.args).toEqual(["/d", "/s", "/v:on", "/c", `""!${WINDOWS_SHIM_ENV_VAR}!" --version"`]);
+    expect(spec.args.join(" ")).not.toContain(shimPath);
+    expect(spec.options.env[WINDOWS_SHIM_ENV_VAR]).toBe(shimPath);
+    expect(spec.options.windowsVerbatimArguments).toBe(true);
+  });
+
+  it("argumen dengan spasi/metachar cmd ditolak", () => {
+    expect(buildWindowsShimSpawn("C:\\x.cmd", ["a b"])).toBeNull();
+    expect(buildWindowsShimSpawn("C:\\x.cmd", ["a&b"])).toBeNull();
+    expect(buildWindowsShimSpawn("C:\\x.cmd", ["%PATH%"])).toBeNull();
   });
 });

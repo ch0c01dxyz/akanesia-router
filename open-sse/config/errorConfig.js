@@ -102,6 +102,63 @@ export function isMalformedToolCallArgumentsError(errorText) {
   return String(errorText ?? "").includes(MALFORMED_TOOL_CALL_ARGUMENTS_CODE);
 }
 
+// "Try again in N <unit>" (SAP/OpenAI-style 429 prose). Angka wajib ada,
+// jadi "try again in a moment" tidak pernah cocok. Kuantifier terbatas (ReDoS).
+const TRY_AGAIN_IN_RE =
+  /\btry again in\s{1,3}(\d{1,6}(?:\.\d{1,6})?)\s{0,2}(ms|milliseconds?|s|secs?|seconds?|m|mins?|minutes?)(?![a-z])(?:\s{0,2}(\d{1,6}(?:\.\d{1,6})?)\s{0,2}(?:s|secs?|seconds?)(?![a-z]))?/i;
+
+/** Jeda retry (ms, belum di-cap) dari prosa "try again in N ..."; null bila tidak ada. */
+export function parseTryAgainInMs(text) {
+  if (typeof text !== "string" || text === "") return null;
+  const match = TRY_AGAIN_IN_RE.exec(text);
+  if (!match) return null;
+  const amount = Number.parseFloat(match[1]);
+  const unit = match[2].toLowerCase();
+  let ms;
+  if (unit === "ms" || unit.startsWith("milli")) ms = amount;
+  else if (unit.startsWith("s")) ms = amount * 1000;
+  else ms = amount * 60_000 + (match[3] ? Number.parseFloat(match[3]) * 1000 : 0);
+  ms = Math.round(ms);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+// Context overflow: request-shape, bukan kesehatan akun. Model lain di combo
+// bisa punya konteks lebih besar, jadi failover tanpa cooldown. Bukan frasa
+// "context length" telanjang (echo validasi seperti "context length must be
+// an integer" bukan overflow), dan bukan wording TPM/RPM (itu rate limit).
+const CONTEXT_OVERFLOW_PATTERNS = [
+  /\bprompt is too long\b/i,
+  /\blonger than\b[^.]*\bcontext[ _-]?length\b/i,
+  /\bexceed(?:s|ed|ing)?\b[^.]*\bcontext[ _-]?length\b/i,
+  /\bcontext_length_exceeded\b/i,
+  /\bmaximum context length\b/i,
+  /\binput is too long\b/i,
+  /\btoo many tokens\b[^.]*\bcontext\b/i,
+];
+
+export function isContextOverflowError(status, errorText) {
+  const code = Number(status);
+  if (code !== 400 && code !== 413 && code !== 422) return false;
+  const text = String(errorText ?? "");
+  if (/tokens per minute|requests per minute|rate_limit/i.test(text)) return false;
+  return CONTEXT_OVERFLOW_PATTERNS.some((pat) => pat.test(text));
+}
+
+// Putus transport pasca-commit / idle-timeout lokal: upstream sudah menjawab
+// 200 dan stream berjalan, lalu socket mati atau guard stall kita sendiri
+// yang memotong. Akun terbukti sehat — jangan cooldown/breaker. Jangkar
+// sempit: prosa provider seperti "Agent execution terminated due to error"
+// dan kegagalan pra-commit ("fetch failed (cause: ECONNRESET)") tidak cocok
+// dan tetap kena cooldown transient biasa.
+const TRANSPORT_CUT_RE =
+  /stream[_ ]idle[_ ]timeout|stream stall timeout|idle timeout waiting for|(?:^|[\s:\]])terminated(?:\s*$|\s*\(cause:)/i;
+
+export function isTransportCutError(status, errorText) {
+  const code = Number(status);
+  if (code !== 502 && code !== 504 && code !== 0) return false;
+  return TRANSPORT_CUT_RE.test(String(errorText ?? ""));
+}
+
 export function isAccountVerificationError(status, text) {
   return Number(status) === 403 && /email_verification_required|verify your email address/i.test(typeof text === "string" ? text : "");
 }

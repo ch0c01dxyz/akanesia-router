@@ -1,3 +1,5 @@
+import { capRequestBody, MAX_JSON_BODY_BYTES } from "../../_shared/bodyCap.js";
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
@@ -73,9 +75,11 @@ export function estimateAnthropicInputTokens(body = {}) {
  * POST /v1/messages/count_tokens - Mock token count response
  */
 export async function POST(request) {
+  const capped = await capRequestBody(request, MAX_JSON_BODY_BYTES);
+  if (capped instanceof Response) return capped;
   let body;
   try {
-    body = await request.json();
+    body = await capped.json();
   } catch {
     return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
       status: 400,

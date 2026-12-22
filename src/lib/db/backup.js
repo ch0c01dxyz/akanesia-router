@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { BACKUPS_DIR, ensureDirs } from "./paths.js";
 import { timestampSlug, getAppVersion } from "./version.js";
+import { copyFileAtomicSync, publishAtomicSync, tempPathFor } from "./atomicFile.js";
 
 const KEEP_BACKUPS = 3;
 
@@ -29,7 +30,8 @@ export function backupFile(srcPath, destDir, destName = null) {
   if (!fs.existsSync(srcPath)) return null;
   const name = destName || path.basename(srcPath);
   const dest = path.join(destDir, name);
-  fs.copyFileSync(srcPath, dest);
+  // Publish hanya saat salinan lengkap (temp+rename).
+  copyFileAtomicSync(srcPath, dest);
   return dest;
 }
 
@@ -45,8 +47,10 @@ export function toBackupTableSql(sql) {
 // observability log, so the backup stays small regardless of DB size.
 export function backupDbLite(adapter, destDir, destName = "data.sqlite") {
   const dest = path.join(destDir, destName);
-  try { fs.rmSync(dest, { force: true }); } catch {}
-  const escaped = dest.replace(/'/g, "''");
+  // Bangun di temp lalu publish atomik: backup lama tidak hilang/terpotong
+  // bila proses mati di tengah penyalinan tabel.
+  const tmpDest = tempPathFor(dest);
+  const escaped = tmpDest.replace(/'/g, "''");
 
   adapter.exec(`ATTACH DATABASE '${escaped}' AS bak`);
   try {
@@ -63,9 +67,13 @@ export function backupDbLite(adapter, destDir, destName = "data.sqlite") {
         adapter.exec(`INSERT INTO bak.${t.name} SELECT * FROM main.${t.name}`);
       }
     });
-  } finally {
+  } catch (err) {
     try { adapter.exec("DETACH DATABASE bak"); } catch {}
+    try { fs.rmSync(tmpDest, { force: true }); } catch {}
+    throw err;
   }
+  try { adapter.exec("DETACH DATABASE bak"); } catch {}
+  publishAtomicSync(tmpDest, dest);
   return dest;
 }
 

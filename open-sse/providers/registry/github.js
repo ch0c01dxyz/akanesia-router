@@ -76,7 +76,13 @@ export default {
     { id: "gpt-4o-2024-11-20", name: "GPT-4o (2024-11-20)" },
     { id: "gpt-4o-mini", name: "GPT-4o Mini" },
     { id: "mai-code-1-flash", name: "Mai Code 1 Flash" },
-    { id: "mai-code-1.1-flash", name: "Mai Code 1.1 Flash" },
+    // Responses-only (400 di /chat/completions, OmniRoute cecdc31419);
+    // routing-nya pola nama di executors/github.js, bukan targetFormat
+    // statis (lihat catatan claude di atas). Entitlement UNKNOWN.
+    { id: "mai-code-2-flash", name: "MAI Code 2 Flash", contextLength: 1050000, maxOutputTokens: 128000, supportsVision: true },
+    // mai-code-1.1-flash pensiun 2026-12-18 (81f8ef7817); alias kompat
+    // agar combo lama tetap jalan, diarahkan ke penggantinya.
+    { id: "mai-code-1.1-flash", name: "Mai Code 1.1 Flash (pensiun → 2 Flash)", upstreamModelId: "mai-code-2-flash" },
     { id: "mai-code-1-flash-picker", name: "Mai Code 1 Flash Picker" },
     { id: "grok-4.6", name: "Grok 4.6" },
     { id: "grok-4.5", name: "Grok 4.5" },

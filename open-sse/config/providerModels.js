@@ -34,6 +34,16 @@ function findModel(models, modelId, aliasOrId) {
     : modelId;
   const found = models.find(m => m.id === modelId || m.id === baseModelId);
   if (found) return found;
+  // Rename compat: catalogs that moved dotted ids to dashed (anthropic
+  // claude-opus-4.8 → claude-opus-4-8) keep old combos/grants resolving.
+  // Only when the exact dotted id is gone and the dashed entry exists.
+  if (typeof baseModelId === "string" && /\d\.\d/.test(baseModelId)) {
+    const dashed = baseModelId.replace(/(\d)\.(\d)/g, "$1-$2");
+    const dashedHit = models.find(m => m.id === dashed)
+      // Dated official id (claude-haiku-4.5 → claude-haiku-4-5-20251001).
+      || models.find(m => m.id.startsWith(`${dashed}-`) && /^\d{8}$/.test(m.id.slice(dashed.length + 1)));
+    if (dashedHit) return dashedHit;
+  }
   if (!DOT_VERSION_PROVIDERS.has(aliasOrId)) return undefined;
   const normalized = normalizeModelId(baseModelId);
   if (normalized === baseModelId) return undefined;
@@ -54,7 +64,21 @@ export function findModelName(aliasOrId, modelId) {
   return found?.name || modelId;
 }
 
+// OpenAI rejects function tools + reasoning_effort on /v1/chat/completions
+// for GPT-6 and GPT-5.6+ chat ids (OmniRoute eb514c5b0d, #22705); route the
+// whole family — catalogued or live-synced — to Responses by name.
+const OPENAI_RESPONSES_FAMILY = /^gpt-(?:[6-9]|5\.[6-9])(?:[.-]|$)/i;
+const OPENAI_NON_CHAT_MODEL = /(?:audio|realtime|transcribe|tts|image|search)/i;
+export function isOpenAIResponsesFamilyModel(modelId) {
+  return typeof modelId === "string"
+    && OPENAI_RESPONSES_FAMILY.test(modelId)
+    && !OPENAI_NON_CHAT_MODEL.test(modelId);
+}
+
 export function getModelTargetFormat(aliasOrId, modelId) {
+  if (aliasOrId === "openai" && isOpenAIResponsesFamilyModel(modelId)) {
+    return FORMATS.OPENAI_RESPONSES;
+  }
   // muse-spark speaks openai-responses upstream on DIRECT lanes (ocg etc);
   // alias 'oc' routes through the opencode-bridge executor (chat-completions),
   // so the override must not apply there.

@@ -10,6 +10,7 @@ const stored = {
   oidcClientId: "cid",
   oidcClientSecret: "SECRET",
   mitmSudoEncrypted: "iv:tag:ciphertext",
+  outboundProxyUrl: "http://proxyuser:p%40ss@proxy.example:8080",
 };
 
 let lastUpdate = null;
@@ -43,6 +44,28 @@ describe("GET /api/settings tidak membocorkan secret", () => {
     expect(body.mitmSudoEncrypted).toBeUndefined();
     expect(body.hasPassword).toBe(true);
     expect(body.oidcConfigured).toBe(true);
+  });
+});
+
+describe("redaksi kredensial outboundProxyUrl", () => {
+  it("GET mengganti username/password dengan *** tapi mempertahankan host/port", async () => {
+    const res = await GET();
+    const body = await res.json();
+    expect(body.outboundProxyUrl).toBe("http://***:***@proxy.example:8080/");
+    expect(JSON.stringify(body)).not.toContain("proxyuser");
+    expect(JSON.stringify(body)).not.toContain("p%40ss");
+  });
+
+  it("PATCH dengan placeholder *** mempertahankan kredensial tersimpan", async () => {
+    const res = await PATCH(req({ outboundProxyUrl: "http://***:***@proxy.example:8080/" }));
+    const body = await res.json();
+    expect(lastUpdate.outboundProxyUrl).toBe("http://proxyuser:p%40ss@proxy.example:8080/");
+    expect(body.outboundProxyUrl).toBe("http://***:***@proxy.example:8080/");
+  });
+
+  it("PATCH URL baru tanpa placeholder tersimpan apa adanya", async () => {
+    await PATCH(req({ outboundProxyUrl: "http://127.0.0.1:7897" }));
+    expect(lastUpdate.outboundProxyUrl).toBe("http://127.0.0.1:7897");
   });
 });
 

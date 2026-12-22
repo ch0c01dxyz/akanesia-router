@@ -6,6 +6,7 @@ import { ROLE, GEMINI_ROLE, OPENAI_BLOCK } from "../schema/index.js";
 import { budgetToEffort } from "../concerns/thinking.js";
 import { collapseTextParts } from "../concerns/message.js";
 import { AntigravityInlineDataError } from "../errors.js";
+import { applyGeminiStopAndToolChoice, geminiFileDataToOpenAI } from "../concerns/geminiRequestParams.js";
 
 // Convert Antigravity request to OpenAI format
 // Antigravity body: { project, model, userAgent, requestType, requestId, request: { contents, systemInstruction, tools, toolConfig, generationConfig, sessionId } }
@@ -81,6 +82,8 @@ export function antigravityToOpenAIRequest(model, body, stream) {
       }
     }
   }
+
+  applyGeminiStopAndToolChoice(result, req.generationConfig, req.toolConfig);
 
   return result;
 }
@@ -171,6 +174,12 @@ function convertContent(content) {
       } else {
         throw new AntigravityInlineDataError("Unsupported inline data media type");
       }
+    }
+
+    // File reference (fileData)
+    if (part.fileData) {
+      const media = geminiFileDataToOpenAI(part);
+      if (media) textParts.push(media);
     }
 
     // Function call

@@ -128,3 +128,21 @@ export async function streamChatCompletion({ url, headers, body, signal, onDelta
     }
   }
 }
+
+/**
+ * Kind playground untuk halaman provider (pola Omni b82278899f): provider
+ * media-only (serviceKinds tanpa "llm", mis. fal-ai/stability-ai) tidak
+ * boleh menampilkan playground chat — test dari sana mengirim key media ke
+ * endpoint chat dan menandai koneksi expired. Provider tanpa serviceKinds
+ * default "llm"; kind media diarahkan ke halaman media-providers.
+ *
+ * @param {string[]|undefined} serviceKinds
+ * @returns {{ showChat: boolean, mediaKinds: string[] }}
+ */
+export function resolvePlaygroundKinds(serviceKinds) {
+  const kinds = Array.isArray(serviceKinds) && serviceKinds.length > 0 ? serviceKinds : ["llm"];
+  return {
+    showChat: kinds.includes("llm"),
+    mediaKinds: kinds.filter((k) => k !== "llm"),
+  };
+}

@@ -1,4 +1,4 @@
-import { HTTP_STATUS, RETRY_CONFIG, DEFAULT_RETRY_CONFIG, resolveRetryEntry, FETCH_CONNECT_TIMEOUT_MS } from "../config/runtimeConfig.js";
+import { HTTP_STATUS, RETRY_CONFIG, DEFAULT_RETRY_CONFIG, resolveRetryEntry, FETCH_CONNECT_TIMEOUT_MS, clampTimerMs } from "../config/runtimeConfig.js";
 import { shouldRefreshCredentials } from "../services/oauthCredentialManager.js";
 import { proxyAwareFetch } from "../utils/proxyFetch.js";
 import { dbg } from "../utils/debugLog.js";
@@ -7,6 +7,7 @@ import { resolveOpenAICompatibleApiType } from "../services/provider.js";
 import { applyCustomHeaders } from "../../src/shared/utils/customHeaders.js";
 import { injectReasoningContent } from "../utils/reasoningContentInjector.js";
 import { assertPublicUrlResolved } from "../../src/shared/utils/ssrfGuard.js";
+import { redactUrl } from "../../src/lib/requestReplayBuffer.js";
 import { gzipSync } from "node:zlib";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -234,13 +235,13 @@ export class BaseExecutor {
       // Abort if upstream doesn't return response headers within connection timeout
       const connectCtrl = new AbortController();
       const timeoutMs = this.config?.timeoutMs || FETCH_CONNECT_TIMEOUT_MS;
-      const connectTimer = setTimeout(() => connectCtrl.abort(new Error("fetch connect timeout")), timeoutMs);
+      const connectTimer = setTimeout(() => connectCtrl.abort(new Error("fetch connect timeout")), clampTimerMs(timeoutMs));
       const mergedSignal = signal ? AbortSignal.any([signal, connectCtrl.signal]) : connectCtrl.signal;
 
       try {
         const bodyStr = JSON.stringify(transformedBody);
         const fetchT0 = Date.now();
-        dbg("FETCH", `${this.provider.toUpperCase()} → ${url} | body=${bodyStr.length}B | connectTimeout=${timeoutMs}ms`);
+        dbg("FETCH", `${this.provider.toUpperCase()} → ${redactUrl(url)} | body=${bodyStr.length}B | connectTimeout=${timeoutMs}ms`);
         const effectiveProxyOptions = forceFreshSocketByUrl[urlIndex]
           ? { ...(proxyOptions || {}), forceFreshSocket: true }
           : proxyOptions;
@@ -273,7 +274,7 @@ export class BaseExecutor {
 
         if (retryAllowed && this.shouldRetry(response.status, urlIndex, fallbackCount)) {
           void response.body?.cancel().catch(() => {});
-          log?.debug?.("RETRY", `${response.status} on ${url}, trying fallback ${urlIndex + 1}`);
+          log?.debug?.("RETRY", `${response.status} on ${redactUrl(url)}, trying fallback ${urlIndex + 1}`);
           lastStatus = response.status;
           continue;
         }
@@ -305,7 +306,7 @@ export class BaseExecutor {
         }
 
         if (urlIndex + 1 < fallbackCount) {
-          log?.debug?.("RETRY", `Error on ${url}, trying fallback ${urlIndex + 1}`);
+          log?.debug?.("RETRY", `Error on ${redactUrl(url)}, trying fallback ${urlIndex + 1}`);
           continue;
         }
         throw error;

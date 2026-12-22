@@ -59,6 +59,28 @@ export function normalizeCloudCodeProjectId(project) {
   return null;
 }
 
+/**
+ * Antigravity quota RPCs live on the runtime host list: daily first, then
+ * production (OmniRoute 316d899c4b — production-only broke accounts only the
+ * daily host serves, daily-only breaks the reverse). Retry once on the
+ * production host when the daily host errors; auth failures are not retried.
+ */
+export async function fetchAntigravityQuota(url, opts, ms = 10000, proxyOptions = null) {
+  const prodUrl = typeof url === "string" && url.includes("daily-cloudcode-pa.googleapis.com")
+    ? url.replace("daily-cloudcode-pa.googleapis.com", "cloudcode-pa.googleapis.com")
+    : null;
+  try {
+    const response = await fetchWithTimeout(url, opts, ms, proxyOptions);
+    if (response.ok || !prodUrl || response.status === 401 || response.status === 403) {
+      return response;
+    }
+    return await fetchWithTimeout(prodUrl, opts, ms, proxyOptions);
+  } catch (error) {
+    if (!prodUrl) throw error;
+    return fetchWithTimeout(prodUrl, opts, ms, proxyOptions);
+  }
+}
+
 export async function fetchWithTimeout(url, opts, ms = 10000, proxyOptions = null) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), ms);

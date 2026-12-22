@@ -5,6 +5,7 @@ import {
   hasActiveConnection,
   formatMs,
   parseSsePayload,
+  resolvePlaygroundKinds,
 } from "../../src/app/(dashboard)/dashboard/providers/[id]/playgroundUtils.js";
 
 describe("buildAvailableModels", () => {
@@ -112,5 +113,21 @@ describe("parseSsePayload", () => {
   it("chunk malformed → ignore", () => {
     expect(parseSsePayload("bukan-json")).toEqual({ type: "ignore" });
     expect(parseSsePayload("")).toEqual({ type: "ignore" });
+  });
+});
+
+describe("resolvePlaygroundKinds", () => {
+  it("provider media-only tidak menampilkan playground chat", () => {
+    expect(resolvePlaygroundKinds(["image"])).toEqual({ showChat: false, mediaKinds: ["image"] });
+    expect(resolvePlaygroundKinds(["tts", "stt"])).toEqual({ showChat: false, mediaKinds: ["tts", "stt"] });
+  });
+
+  it("provider llm + media menampilkan chat dan kind media", () => {
+    expect(resolvePlaygroundKinds(["llm", "image"])).toEqual({ showChat: true, mediaKinds: ["image"] });
+  });
+
+  it("tanpa serviceKinds default llm", () => {
+    expect(resolvePlaygroundKinds(undefined)).toEqual({ showChat: true, mediaKinds: [] });
+    expect(resolvePlaygroundKinds([])).toEqual({ showChat: true, mediaKinds: [] });
   });
 });

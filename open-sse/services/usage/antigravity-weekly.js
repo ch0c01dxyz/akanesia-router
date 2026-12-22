@@ -3,7 +3,7 @@
  * Failure never breaks existing per-model quota display.
  */
 
-import { U, parseResetTime, fetchWithTimeout } from "./shared.js";
+import { U, parseResetTime, fetchAntigravityQuota } from "./shared.js";
 import { ANTIGRAVITY_IDE_USER_AGENT, ANTIGRAVITY_IDE_VERSION } from "../../providers/shared.js";
 
 // — Weekly quota summary config ——————————————————————————————
@@ -133,7 +133,7 @@ export async function fetchAntigravityWeeklyQuota(accessToken, projectId, proxyO
       const url = WEEKLY_CONFIG.quotaSummaryApiUrl;
       if (!url) return {};
 
-      const response = await fetchWithTimeout(url, {
+      const response = await fetchAntigravityQuota(url, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${accessToken}`,

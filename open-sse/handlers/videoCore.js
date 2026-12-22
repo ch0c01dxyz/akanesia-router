@@ -8,6 +8,40 @@ import { getVideoAdapter } from "./videoProviders/index.js";
 // async upstream — this only bounds the HTTP round-trip, not video rendering).
 const VIDEO_FETCH_TIMEOUT_MS = Number(process.env.VIDEO_FETCH_TIMEOUT_MS || 120000);
 
+// Cap body respons provider (pola Omni 44b3ab154c): respons video normal
+// adalah JSON metadata, tetapi Vertex tanpa storageUri mengembalikan video
+// inline base64 — jadi cap longgar 128 MB, tetap bounded agar upstream
+// rusak/jahat tidak mengisi memori lewat upstream.text() tanpa batas.
+const VIDEO_RESPONSE_MAX_BYTES = Number(process.env.VIDEO_RESPONSE_MAX_BYTES || 128 * 1024 * 1024);
+
+// Baca body respons dengan penghitung byte; null bila melewati cap.
+export async function readBoundedText(response, limit = VIDEO_RESPONSE_MAX_BYTES) {
+  const declared = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) {
+    await response.body?.cancel?.().catch(() => {});
+    return null;
+  }
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks.map((c) => Buffer.from(c)), total).toString("utf8");
+}
+
 // POST /videos/* creates a billable upstream job. A network error after the
 // request left the socket may still have created the job, so creation is NEVER
 // auto-retried (the only re-send is the auth retry after a 401/403 refresh,
@@ -176,7 +210,13 @@ export async function handleVideoProxyCore({
     }
   }
 
-  const bodyText = await upstream.text().catch(() => "");
+  const bodyText = await readBoundedText(upstream).catch(() => "");
+  if (bodyText === null) {
+    return createErrorResult(
+      HTTP_STATUS.BAD_GATEWAY,
+      `[${provider}] video provider response exceeds ${VIDEO_RESPONSE_MAX_BYTES} bytes`
+    );
+  }
 
   if (!upstream.ok) {
     const message = sanitizeSecrets(bodyText || `HTTP ${upstream.status}`, credentials);

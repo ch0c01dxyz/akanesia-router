@@ -49,6 +49,10 @@ export default {
     { id: "glm-5.3-flash", name: "GLM 5.3 Flash (Vision)", supportedFormats: ["openai"] },
     { id: "glm-5.3", name: "GLM 5.3", supportedFormats: ["openai"] },
     { id: "glm-5.2", name: "GLM 5.2", supportedFormats: ["openai"] },
+    // Effort-alias rows: suffix is OpenCode Go's effort mechanism and must
+    // reach the wire as written (OmniRoute 411a908cdd).
+    { id: "glm-5.2-high", name: "GLM 5.2 (high effort)", supportedFormats: ["openai"] },
+    { id: "glm-5.2-max", name: "GLM 5.2 (max effort)", supportedFormats: ["openai"] },
     { id: "glm-5.1", name: "GLM 5.1", supportedFormats: ["openai"] },
     { id: "glm-5", name: "GLM 5", supportedFormats: ["openai"] },
     { id: "kimi-k2.7-code", name: "Kimi K2.7 Code", supportedFormats: ["openai"] },
@@ -67,6 +71,9 @@ export default {
     { id: "mimo-v2.5-pro", name: "MiMo V2.5 Pro", supportedFormats: ["openai"] },
     { id: "mimo-v2-pro", name: "MiMo V2 Pro", supportedFormats: ["openai"] },
     { id: "mimo-v2-omni", name: "MiMo V2 Omni", supportedFormats: ["openai"] },
+    // Live catalog omits M4 media flags; declare them so combo pre-filter
+    // does not reject image/video (OmniRoute aa0025a75c). Entitlement UNKNOWN.
+    { id: "minimax-m4", name: "MiniMax M4", contextLength: 1000000, maxOutputTokens: 262144, supportsVision: true, supportsVideo: true, supportedFormats: ["openai", "claude"] },
     { id: "minimax-m3", name: "MiniMax M3", supportedFormats: ["openai", "claude"] },
     { id: "minimax-m2.7", name: "MiniMax M2.7", supportedFormats: ["openai", "claude"] },
     { id: "minimax-m2.5", name: "MiniMax M2.5", supportedFormats: ["openai", "claude"] },

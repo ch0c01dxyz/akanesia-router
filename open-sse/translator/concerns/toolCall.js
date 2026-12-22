@@ -153,6 +153,105 @@ export function fixMissingToolResponses(body) {
   return body;
 }
 
+function isEmptyToolResultContent(content) {
+  if (content == null) return true;
+  if (typeof content === "string") return content.trim() === "";
+  if (Array.isArray(content)) {
+    return content.every((b) => !b || (b.type === "text" && !(b.text || "").trim()));
+  }
+  return false;
+}
+
+/**
+ * Buang tool result duplikat untuk tool call yang sama. Upstream ketat
+ * (DeepSeek: 400 "Duplicate value for 'tool_call_id'") menolak dua jawaban
+ * untuk satu call; sesi klien yang di-retry/resume bisa me-replay hasil.
+ * Hasil pertama dipertahankan; call berikutnya yang memakai ulang id yang
+ * sama membuka slot jawaban baru. Pengecualian: placeholder kosong (hasil
+ * sisipan fixMissingToolResponses) diganti hasil asli yang datang terlambat.
+ * Menangani role:"tool" (OpenAI) dan blok tool_result (Claude).
+ */
+export function dropDuplicateToolResults(body) {
+  if (!body?.messages || !Array.isArray(body.messages)) return body;
+
+  const callsSeen = new Set();
+  const openSlots = new Map(); // id -> jumlah slot jawaban terbuka
+  const keptById = new Map(); // id -> { msg } | { block } jawaban terakhir yang dipertahankan
+  let changed = false;
+  const out = [];
+
+  // true bila hasil boleh tinggal; false bila duplikat (mungkin mengganti placeholder).
+  const take = (id, replaceKept) => {
+    const slots = openSlots.get(id) ?? 0;
+    if (slots > 0) {
+      openSlots.set(id, slots - 1);
+      return true;
+    }
+    if (!callsSeen.has(id)) return true; // hasil mendahului call-nya: biarkan
+    replaceKept?.();
+    return false;
+  };
+
+  for (const msg of body.messages) {
+    for (const id of getToolCallIds(msg)) {
+      callsSeen.add(id);
+      openSlots.set(id, (openSlots.get(id) ?? 0) + 1);
+    }
+
+    if (msg.role === "tool" && msg.tool_call_id) {
+      const id = String(msg.tool_call_id);
+      const keep = take(id, () => {
+        const kept = keptById.get(id);
+        if (kept?.msg && isEmptyToolResultContent(kept.msg.content) && !isEmptyToolResultContent(msg.content)) {
+          kept.msg.content = msg.content;
+        }
+      });
+      if (keep) {
+        keptById.set(id, { msg });
+        out.push(msg);
+      } else {
+        changed = true;
+      }
+      continue;
+    }
+
+    if (Array.isArray(msg.content) && msg.content.some((b) => b?.type === "tool_result" && b.tool_use_id)) {
+      const blocks = [];
+      for (const block of msg.content) {
+        if (block?.type !== "tool_result" || !block.tool_use_id) {
+          blocks.push(block);
+          continue;
+        }
+        const id = String(block.tool_use_id);
+        const keep = take(id, () => {
+          const kept = keptById.get(id);
+          if (kept?.block && isEmptyToolResultContent(kept.block.content) && !isEmptyToolResultContent(block.content)) {
+            kept.block.content = block.content;
+          }
+        });
+        if (keep) {
+          keptById.set(id, { block });
+          blocks.push(block);
+        } else {
+          changed = true;
+        }
+      }
+      if (blocks.length === 0) {
+        changed = true;
+        continue; // pesan user kosong setelah strip: buang
+      }
+      if (blocks.length !== msg.content.length) msg.content = blocks;
+      out.push(msg);
+      continue;
+    }
+
+    out.push(msg);
+  }
+
+  if (changed) body.messages = out;
+  return body;
+}
+
 // Default `type: "custom"` on Claude-format tools that arrive without one.
 // Anthropic's Claude tool schema requires `type` to be explicitly set; strict gateways
 // (e.g., MiniMax Anthropic-compatible endpoint, error 2013) reject legacy payloads that

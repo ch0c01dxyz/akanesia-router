@@ -102,7 +102,8 @@ describe("CursorExecutor AgentService exec_request handling", () => {
 
     it(`rejects an empty ${frames.length ? "explicit turn" : "EOF"} for non-stream clients`, async () => {
       const { result } = await runAgent({ frames, stream: false });
-      expect(result.response.status).toBe(400);
+      // Bare empty turn is model-scoped (404), not a provider outage (OmniRoute 68fdb4ed62).
+      expect(result.response.status).toBe(404);
       expect((await result.response.json()).error.message).toContain("empty turn");
     });
   }

@@ -1,4 +1,5 @@
 import { handleImageGeneration } from "@/sse/handlers/imageGeneration.js";
+import { withBodyCap, MAX_MEDIA_BODY_BYTES } from "../../_shared/bodyCap.js";
 
 export async function OPTIONS() {
   return new Response(null, {
@@ -11,6 +12,6 @@ export async function OPTIONS() {
 }
 
 /** POST /v1/images/generations - OpenAI-compatible image generation endpoint */
-export async function POST(request) {
+export const POST = withBodyCap(async (request) => {
   return await handleImageGeneration(request);
-}
+}, MAX_MEDIA_BODY_BYTES);

@@ -157,9 +157,19 @@ export function buildAgentRunFrame(messages, model, tools = [], reasoningEffort 
   const conversationAction = agentMessage(1, userAction);
   const effort = String(reasoningEffort || "").toLowerCase();
   const effortValue = effort === "ultra" ? "max" : effort === "minimal" ? "low" : effort;
+  // Effort parameter id is per model family (OmniRoute b277013d57 +
+  // ebbe275e5b): GPT declares `reasoning`; Claude Sonnet/Haiku 5.5 and
+  // Grok 4.7 declare `reasoning_effort`; other Claude/Grok/Composer `effort`.
+  // A wrong id is rejected once the ModelDetails envelope is gone.
+  const bareModel = String(model || "").toLowerCase().replace(/^cursor-/, "");
+  const effortParameterId = /^gpt-/.test(bareModel)
+    ? "reasoning"
+    : /^(?:claude-(?:sonnet|haiku)-5-5|grok-4\.7)(?:-|$)/.test(bareModel)
+      ? "reasoning_effort"
+      : "effort";
   const parameter = effortValue && effortValue !== "none"
     ? agentMessage(3, concatBuffers(
-      agentString(1, /gpt-/i.test(model) ? "reasoning" : "effort"),
+      agentString(1, effortParameterId),
       agentString(2, effortValue),
     ))
     : null;
@@ -168,7 +178,12 @@ export function buildAgentRunFrame(messages, model, tools = [], reasoningEffort 
     ...(parameter ? [parameter] : []),
   );
   // ModelDetails (field 3): thinking variants (Composer, Grok, *-thinking)
-  // return an empty turn when only RequestedModel (field 9) is set.
+  // return an empty turn when only RequestedModel (field 9) is set, so the
+  // envelope stays for parameter-less requests. But Cursor rejects the pair
+  // when RequestedModel carries parameters ("Model name is not valid" with
+  // any effort on Claude Opus 5.5/Fable 5.2/Opus 5/Sonnet 5/Opus 4.8 and
+  // GPT-5.6 Sol; cursor-agent 2026.12 sends ModelDetails only without a
+  // RequestedModel) — drop the envelope exactly then, not blindly.
   const modelDetails = concatBuffers(
     agentString(1, model),
     agentString(3, model),
@@ -179,7 +194,7 @@ export function buildAgentRunFrame(messages, model, tools = [], reasoningEffort 
     // An empty ConversationStateStructure starts a fresh local agent session.
     agentMessage(1, new Uint8Array()),
     agentMessage(2, conversationAction),
-    agentMessage(3, modelDetails),
+    ...(parameter ? [] : [agentMessage(3, modelDetails)]),
     ...(mcpTools.length ? [agentMessage(4, mcpTools)] : []),
     agentMessage(9, requestedModel),
   );
@@ -925,7 +940,10 @@ export class CursorExecutor extends BaseExecutor {
         finished = true;
         if (emittedText) onEvent({ type: "done" });
         else if (protocolError) onEvent({ type: "error", value: protocolError.message, auth: protocolError.auth });
-        else onEvent({ type: "error", value: "Cursor AgentService returned an empty turn" });
+        // Bare empty turn = Cursor refusing this model for the account/plan,
+        // scoped to the model (404), never a provider outage that would park
+        // every Cursor model (OmniRoute 68fdb4ed62).
+        else onEvent({ type: "error", value: "Cursor AgentService returned an empty turn", emptyTurn: true });
       };
       try {
         while (!finished) {
@@ -1113,6 +1131,7 @@ export class CursorExecutor extends BaseExecutor {
       let reasoning = "";
       let agentError = null;
       let agentAuth = false;
+      let agentEmptyTurn = false;
       const toolCalls = [];
       let finishReason = "stop";
       await runWithRetry((event) => {
@@ -1129,13 +1148,22 @@ export class CursorExecutor extends BaseExecutor {
         else if (event.type === "error") {
           agentError = event.value;
           agentAuth = !!event.auth;
+          agentEmptyTurn = !!event.emptyTurn;
         }
         else if (event.type === "done" && event.finishReason) finishReason = event.finishReason;
       });
       if (agentError) {
         return {
-          response: new Response(JSON.stringify({ error: { message: agentError, type: "api_error" } }), {
-            status: agentAuth ? HTTP_STATUS.UNAUTHORIZED : HTTP_STATUS.BAD_REQUEST,
+          response: new Response(JSON.stringify({
+            error: agentEmptyTurn
+              ? { message: `Cursor model is not available on this account: ${agentError}`, type: "invalid_request_error" }
+              : { message: agentError, type: "api_error" },
+          }), {
+            status: agentAuth
+              ? HTTP_STATUS.UNAUTHORIZED
+              : agentEmptyTurn
+                ? HTTP_STATUS.NOT_FOUND
+                : HTTP_STATUS.BAD_REQUEST,
             headers: { "Content-Type": "application/json" },
           }),
           url,
@@ -1193,7 +1221,11 @@ export class CursorExecutor extends BaseExecutor {
             // An SSE error frame, not a content delta: a protocol failure must not
             // be rendered to the user as the assistant's reply, and downstream
             // usage tracking must not record the turn as a success.
-            controller.enqueue(encoder.encode(sseChunk({ error: { message: event.value, type: "api_error" } })));
+            controller.enqueue(encoder.encode(sseChunk({
+              error: event.emptyTurn
+                ? { message: `Cursor model is not available on this account: ${event.value}`, type: "invalid_request_error", status: 404 }
+                : { message: event.value, type: "api_error" },
+            })));
             controller.enqueue(encoder.encode(SSE_DONE));
             controller.close();
           } else if (event.type === "done") {

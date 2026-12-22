@@ -1,4 +1,4 @@
-import { redactHeaders } from "../../src/lib/requestReplayBuffer.js";
+import { redactHeaders, redactUrl } from "../../src/lib/requestReplayBuffer.js";
 
 // Check if running in Node.js environment (has fs module)
 const isNode = typeof process !== "undefined" && process.versions?.node && typeof window === "undefined";
@@ -479,7 +479,8 @@ export async function createRequestLogger(sourceFormat, targetFormat, model, { n
     logTargetRequest(url, headers, body) {
       writeJsonFile(sessionPath, "4_req_target.json", {
         timestamp: new Date().toISOString(),
-        url,
+        // Token bisa menumpang di query (copilot-web/zenmux-free/Vertex ?key=).
+        url: redactUrl(typeof url === "string" ? url : String(url ?? "")),
         headers: maskSensitiveHeaders(headers),
         body
       });
@@ -492,7 +493,8 @@ export async function createRequestLogger(sourceFormat, targetFormat, model, { n
         timestamp: new Date().toISOString(),
         status,
         statusText,
-        headers: headers ? (typeof headers.entries === "function" ? Object.fromEntries(headers.entries()) : headers) : {},
+        // Header respons mentah bisa memuat set-cookie/token upstream.
+        headers: maskSensitiveHeaders(headers ? (typeof headers.entries === "function" ? Object.fromEntries(headers.entries()) : headers) : {}),
         body
       });
     },

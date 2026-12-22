@@ -89,6 +89,23 @@ const LOCAL_ONLY_PATHS = [
   "/api/headroom/proxy",
 ];
 
+// Route spawn-capable/install + penulisan config host. Dengan requireLogin
+// mati, peer LAN mana pun lolos isAuthenticated — mode terbuka saja tidak
+// boleh cukup untuk route ini: wajib loopback, JWT valid, atau CLI token.
+// Dashboard LAN yang login tetap bisa memakainya.
+const SPAWN_CAPABLE_PATHS = [
+  "/api/headroom/restart",
+  "/api/headroom/extras",
+  "/api/pxpipe/install",
+  "/api/pxpipe/start",
+  "/api/pxpipe/restart",
+  "/api/pxpipe/stop",
+  "/api/opencode-bridge/update",
+  // cli-tools *-settings menulis config host (termasuk mcpServers = perintah
+  // yang akan di-spawn CLI) dan membaca path/secret lokal.
+  "/api/cli-tools/",
+];
+
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
 // Accepts a Host header, a URL hostname or a raw socket address. Splitting on the first
@@ -160,6 +177,14 @@ async function canAccessPublicLlmApi(request) {
   return await hasValidApiKey(request);
 }
 
+async function canAccessSpawnCapableRoute(request) {
+  if (await hasValidCliToken(request)) return true;
+  if (await hasValidToken(request)) return true;
+  // Browser lokal mode terbuka (requireLogin=false) tetap jalan.
+  if (isLocalRequest(request) && await isAuthenticated(request)) return true;
+  return false;
+}
+
 async function canAccessLocalOnlyRoute(request) {
   if (await hasValidCliToken(request)) return true;
   // Browser on host: loopback Host + Origin (blocks tunnel/CSRF) + auth (JWT or requireLogin=false)
@@ -202,6 +227,7 @@ export const __test__ = {
   extractApiKey,
   canAccessPublicLlmApi,
   canAccessLocalOnlyRoute,
+  canAccessSpawnCapableRoute,
 };
 
 export async function proxy(request) {
@@ -211,6 +237,13 @@ export async function proxy(request) {
   if (LOCAL_ONLY_PATHS.some((p) => pathname.startsWith(p))) {
     if (!(await canAccessLocalOnlyRoute(request))) {
       return NextResponse.json({ error: "Local only: CLI token required" }, { status: 403 });
+    }
+  }
+
+  // Spawn-capable gate: open mode (requireLogin=false) tidak cukup dari LAN.
+  if (SPAWN_CAPABLE_PATHS.some((p) => pathname.startsWith(p))) {
+    if (!(await canAccessSpawnCapableRoute(request))) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
   }
 

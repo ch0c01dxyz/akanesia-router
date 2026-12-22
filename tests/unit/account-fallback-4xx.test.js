@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { checkFallbackError, isModelLockActive, getEarliestModelLockUntil, MODEL_LOCK_ALL, getModelLockKey } from "../../open-sse/services/accountFallback.js";
 
 describe("checkFallbackError — request-scoped vs account-scoped failures", () => {
-  it("does not cool the account down for a 400 caused by the request", () => {
+  it("context overflow: failover ke model lain tanpa cooldown akun", () => {
     const result = checkFallbackError(400, JSON.stringify({
       error: {
         message: "This model's maximum context length is 1048576 tokens. However, you requested 1186139 tokens",
@@ -15,7 +15,7 @@ describe("checkFallbackError — request-scoped vs account-scoped failures", () 
       },
     }));
 
-    expect(result).toEqual({ shouldFallback: false, cooldownMs: 0, requestScoped: true });
+    expect(result).toEqual({ shouldFallback: true, cooldownMs: 0, requestScoped: true });
   });
 
   it("still falls back for account-scoped statuses", () => {

@@ -1,5 +1,5 @@
 // SD WebUI (AUTOMATIC1111) — local, noAuth
-import { nowSec } from "./_base.js";
+import { nowSec, clampImageCount } from "./_base.js";
 import { PROVIDER_MEDIA } from "../../providers/index.js";
 
 const BASE_URL = PROVIDER_MEDIA["sdwebui"]?.imageConfig?.baseUrl;
@@ -11,7 +11,7 @@ export default {
   buildBody: (_model, body) => {
     const { prompt, n = 1, size = "1024x1024" } = body;
     const [width, height] = size.split("x").map(Number);
-    return { prompt, width: width || 512, height: height || 512, steps: 20, batch_size: n };
+    return { prompt, width: width || 512, height: height || 512, steps: 20, batch_size: clampImageCount(n) };
   },
   normalize: (responseBody) => {
     const images = Array.isArray(responseBody.images) ? responseBody.images.map((img) => ({ b64_json: img })) : [];

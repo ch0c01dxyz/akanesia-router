@@ -126,7 +126,12 @@ function claudeGrantStatus(grant) {
 }
 
 function providerLabel(providerId, connection) {
-  return connection?.name || AI_PROVIDERS[providerId]?.name || providerId;
+  // Node custom (openai-/anthropic-compatible-<uuid>) tidak ada di
+  // AI_PROVIDERS: tampilkan nama node, bukan id mentah ber-UUID.
+  return connection?.name
+    || connection?.providerSpecificData?.nodeName
+    || AI_PROVIDERS[providerId]?.name
+    || providerId;
 }
 
 function formatCreditDate(value) {
@@ -222,6 +227,9 @@ export default function ProviderLimits() {
   });
 
   const intervalRef = useRef(null);
+  const refreshingAllRef = useRef(false);
+  const quotaInFlightRef = useRef(new Map());
+  const connectionsRef = useRef([]);
   const countdownRef = useRef(null);
   const tickCountRef = useRef(0);
 
@@ -241,6 +249,8 @@ export default function ProviderLimits() {
 
         const response = await fetch(
           `/api/providers/client?${params.toString()}`,
+          // Deadline: read macet tidak boleh membekukan polling selamanya.
+          { signal: AbortSignal.timeout(30000) },
         );
         if (!response.ok) throw new Error("Failed to fetch connections");
 
@@ -249,6 +259,7 @@ export default function ProviderLimits() {
         const nextPagination = getSafePagination(data.pagination, pageSize);
         const nextTotals = getSafeTotals(data.totals, connectionList.length);
 
+        connectionsRef.current = connectionList;
         setConnections(connectionList);
         setProviderOptions(getProviderOptions(data.providerOptions));
         setPagination(nextPagination);
@@ -257,18 +268,17 @@ export default function ProviderLimits() {
         return connectionList;
       } catch (error) {
         console.error("Error fetching connections:", error);
-        setConnections([]);
-        setProviderOptions([]);
-        setPagination({ page: 1, pageSize, total: 0, totalPages: 1 });
-        setTotals({ eligibleConnections: 0, providerFilteredConnections: 0 });
-        return [];
+        // Pertahankan daftar lama saat read gagal/timeout; poll berikutnya
+        // memulihkan. Mengosongkan layar hanya untuk kegagalan sesaat
+        // menyembunyikan quota yang masih valid.
+        return connectionsRef.current;
       }
     },
     [accountFilter, expiringFirst, page, pageSize, providerFilter],
   );
 
   // Fetch quota for a specific connection
-  const fetchQuota = useCallback(async (connectionId, provider, { force = false } = {}) => {
+  const fetchQuotaOnce = useCallback(async (connectionId, provider, { force = false } = {}) => {
     setLoading((prev) => ({ ...prev, [connectionId]: true }));
     setErrors((prev) => ({ ...prev, [connectionId]: null }));
 
@@ -277,7 +287,9 @@ export default function ProviderLimits() {
         `[ProviderLimits] Fetching quota for ${provider} (${connectionId})`,
       );
       const url = `/api/usage/${connectionId}${force ? "?force=1" : ""}`;
-      const response = await fetch(url);
+      // Deadline di bawah interval refresh (60s): satu quota macet tidak
+      // menahan refreshingAll dan membunuh poll berikutnya.
+      const response = await fetch(url, { signal: AbortSignal.timeout(45000) });
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -344,6 +356,18 @@ export default function ProviderLimits() {
       setLoading((prev) => ({ ...prev, [connectionId]: false }));
     }
   }, []);
+
+  // Coalesce: poll tumpang tindih untuk koneksi yang sama (auto-refresh +
+  // manual + mount) berbagi satu request, bukan menumpuk ke provider.
+  const fetchQuota = useCallback((connectionId, provider, options = {}) => {
+    const key = `${connectionId}:${options.force ? "force" : "poll"}`;
+    const inFlight = quotaInFlightRef.current.get(key);
+    if (inFlight) return inFlight;
+    const promise = fetchQuotaOnce(connectionId, provider, options)
+      .finally(() => quotaInFlightRef.current.delete(key));
+    quotaInFlightRef.current.set(key, promise);
+    return promise;
+  }, [fetchQuotaOnce]);
 
   // Refresh quota for a specific provider
   const refreshProvider = useCallback(
@@ -527,7 +551,9 @@ export default function ProviderLimits() {
   }, []);
 
   const refreshAll = useCallback(async (force = false) => {
-    if (refreshingAll) return;
+    // Guard sinkron via ref: state refreshingAll basi di closure interval.
+    if (refreshingAllRef.current) return;
+    refreshingAllRef.current = true;
 
     setRefreshingAll(true);
     setCountdown(60);
@@ -559,9 +585,10 @@ export default function ProviderLimits() {
     } catch (error) {
       console.error("Error refreshing all providers:", error);
     } finally {
+      refreshingAllRef.current = false;
       setRefreshingAll(false);
     }
-  }, [refreshingAll, fetchConnections, fetchQuota, page]);
+  }, [fetchConnections, fetchQuota, page]);
 
   useEffect(() => {
     const initializeData = async () => {

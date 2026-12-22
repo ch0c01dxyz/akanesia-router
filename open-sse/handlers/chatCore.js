@@ -1,5 +1,5 @@
 import { detectFormat, getTargetFormat, resolveTransport } from "../services/provider.js";
-import { AntigravityInlineDataError } from "../translator/errors.js";
+import { AntigravityInlineDataError, UnsupportedRequestFeatureError } from "../translator/errors.js";
 import { translateRequest, ensureTranslatorsFor, ensureTranslatorsForRequest } from "../translator/index.js";
 import { applyThinking, extractThinking, stripThinkingSuffix } from "../translator/concerns/thinkingUnified.js";
 import { FORMATS } from "../translator/formats.js";
@@ -13,11 +13,11 @@ import { PROVIDERS } from "../config/providers.js";
 import { createErrorResult, parseUpstreamError, formatProviderError } from "../utils/error.js";
 import { redactCustomHeaders } from "@/shared/utils/customHeaders.js";
 import { upstreamResponseHeaders } from "../utils/upstreamHeaders.js";
-import { HTTP_STATUS, TOKEN_SAVER_HEADER } from "../config/runtimeConfig.js";
+import { HTTP_STATUS, TOKEN_SAVER_HEADER, MAX_TIMER_TIMEOUT_MS } from "../config/runtimeConfig.js";
 import { handleBypassRequest } from "../utils/bypassHandler.js";
 import { trackPendingRequest, appendRequestLog, saveRequestDetail } from "@/lib/usageDb.js";
 import { getExecutor } from "../executors/index.js";
-import { captureReplayEntry, kumpulkanSecretValues } from "@/lib/requestReplayBuffer.js";
+import { captureReplayEntry, kumpulkanSecretValues, redactUrl } from "@/lib/requestReplayBuffer.js";
 import { supportsGrokCliReasoningEffort } from "../config/grokCli.js";
 import { buildRequestDetail, extractRequestConfig } from "./chatCore/requestDetail.js";
 import { handleForcedSSEToJson } from "./chatCore/sseToJsonHandler.js";
@@ -46,7 +46,7 @@ export async function executeUpstream(executor, options, deadline, clientSignal)
   if (deadline) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new DOMException("Upstream connection budget exhausted", "TimeoutError");
-    timer = setTimeout(() => controller.abort(new DOMException("Upstream connection budget exhausted", "TimeoutError")), remaining);
+    timer = setTimeout(() => controller.abort(new DOMException("Upstream connection budget exhausted", "TimeoutError")), Math.min(remaining, MAX_TIMER_TIMEOUT_MS));
     signals.push(controller.signal);
   }
   try {
@@ -270,7 +270,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
     try {
       translatedBody = translateRequest(sourceFormat, targetFormat, upstreamModel, body, stream, credentials, provider, reqLogger, stripList, connectionId, clientTool);
     } catch (error) {
-      if (error instanceof AntigravityInlineDataError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
+      if (error instanceof AntigravityInlineDataError || error instanceof UnsupportedRequestFeatureError) return createErrorResult(HTTP_STATUS.BAD_REQUEST, error.message);
       throw error;
     }
     if (!translatedBody) {
@@ -424,7 +424,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
   if (proxyOptions.vercelRelayUrl) {
     const connectionName = credentials?.connectionName || credentials?.connectionId || "unknown";
     const poolId = credentials?.providerSpecificData?.connectionProxyPoolId || "none";
-    log?.info?.("PROXY", `${providerLogLabel().toUpperCase()} | ${model} | conn=${connectionName} | pool=${poolId} | vercel-relay=${proxyOptions.vercelRelayUrl}`);
+    log?.info?.("PROXY", `${providerLogLabel().toUpperCase()} | ${model} | conn=${connectionName} | pool=${poolId} | vercel-relay=${redactUrl(proxyOptions.vercelRelayUrl)}`);
   } else if (proxyOptions.connectionProxyEnabled && proxyOptions.connectionProxyUrl) {
     let maskedProxyUrl = proxyOptions.connectionProxyUrl;
     try {
@@ -647,7 +647,7 @@ export async function handleChatCore({ body, modelInfo, credentials, log, onCred
       // abaikan
     }
     if (log?.errorLine) {
-      const urlStr = providerUrl ? `\n    URL: ${providerUrl}` : "";
+      const urlStr = providerUrl ? `\n    URL: ${redactUrl(providerUrl)}` : "";
       log.errorLine(reqTag, "✗", `ERROR ${statusCode} · ${providerLogLabel()}/${model} · ${Date.now() - requestStartTime}ms${urlStr}\n    ${errMsg}`);
     }
     reqLogger.logError(new Error(message), finalBody || translatedBody);

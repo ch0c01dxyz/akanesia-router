@@ -1,5 +1,8 @@
 export default {
   id: "logfare",
+  // Layanan tutup 2026-12-17 (OmniRoute 00da6e211a): disembunyikan dari grid,
+  // koneksi tersimpan user tidak dihapus.
+  hidden: true,
   priority: 50,
   alias: "logfare",
   display: {
@@ -9,7 +12,7 @@ export default {
     textIcon: "LO",
     website: "https://logfare.ai",
     notice: {
-      apiKeyUrl: "https://logfare.ai/register",
+      text: "Logfare tutup permanen 2026-12-17; provider dinonaktifkan.",
     },
   },
   category: "apikey",

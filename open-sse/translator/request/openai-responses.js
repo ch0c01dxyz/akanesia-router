@@ -13,6 +13,7 @@ import {
   coerceResponsesOutput,
 } from "../formats/responsesApi.js";
 import { ROLE, OPENAI_BLOCK, RESPONSES_ITEM } from "../schema/index.js";
+import { UnsupportedRequestFeatureError } from "../errors.js";
 
 const MAX_TOOL_NAME_LEN = 128;
 
@@ -20,7 +21,25 @@ const MAX_TOOL_NAME_LEN = 128;
  * Convert OpenAI Responses API request to OpenAI Chat Completions format
  */
 export function openaiResponsesToOpenAIRequest(model, body, stream, credentials) {
-  if (!body.input) return body;
+  // Stored prompt template (objek ber-id) membawa instruksi yang tidak bisa
+  // diwakili Chat Completions: menolak lebih jujur daripada membuangnya
+  // diam-diam dan mengubah jawaban. Nilai prompt lain bukan referensi
+  // tersimpan dan dibuang di cleanup bawah.
+  if (body.prompt != null && typeof body.prompt === "object" && !Array.isArray(body.prompt)
+    && body.prompt.id != null) {
+    throw new UnsupportedRequestFeatureError("Unsupported Responses API feature: prompt (a stored prompt template cannot be represented in Chat Completions)");
+  }
+  if (!body.input) {
+    // Tanpa input tidak ada yang diterjemahkan, tapi field Responses-only
+    // tetap tidak boleh bocor ke upstream Chat.
+    if (body.prompt === undefined && body.previous_response_id === undefined
+      && body.context_management === undefined) return body;
+    const stripped = { ...body };
+    delete stripped.prompt;
+    delete stripped.previous_response_id;
+    delete stripped.context_management;
+    return stripped;
+  }
 
   const result = { ...body };
   result.messages = [];
@@ -248,6 +267,11 @@ export function openaiResponsesToOpenAIRequest(model, body, stream, credentials)
   }
   delete result.reasoning;
   delete result.client_metadata;
+  // Responses-only: stored prompt sudah ditolak di atas; prompt lain,
+  // previous_response_id, dan context_management tidak punya padanan Chat.
+  delete result.prompt;
+  delete result.previous_response_id;
+  delete result.context_management;
 
   return result;
 }

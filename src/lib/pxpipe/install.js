@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { spawn } from "child_process";
 import { DATA_DIR } from "@/lib/dataDir.js";
-import { IS_WINDOWS, findOnPathAsync, probeRunAsync } from "@/lib/platform.js";
+import { IS_WINDOWS, findOnPathAsync, probeRunAsync, buildWindowsShimSpawn } from "@/lib/platform.js";
 
 export const PXPIPE_DIR = path.join(DATA_DIR, "pxpipe");
 export const PXPIPE_PACKAGE = "pxpipe-proxy";
@@ -86,15 +86,23 @@ async function runInstall() {
   fs.writeSync(outFd, `\n[${new Date().toISOString()}] npm install ${PXPIPE_PACKAGE}@latest\n`);
 
   // On Windows npm resolves to npm.cmd — CreateProcess cannot run .cmd
-  // directly, so go through the shell (always associated, no "Open with").
-  const needsShell = IS_WIN && /\.(bat|cmd)$/i.test(npm);
+  // directly; route through cmd.exe with the shim path in the environment
+  // so a spaced install path is not split (platform.js).
+  const installArgs = ["install", `${PXPIPE_PACKAGE}@latest`, "--no-audit", "--no-fund", "--omit=dev"];
+  const installEnv = { ...process.env, PATH: EXTENDED_PATH };
+  const shim = IS_WIN && /\.(bat|cmd)$/i.test(npm)
+    ? buildWindowsShimSpawn(npm, installArgs, installEnv)
+    : null;
+  if (IS_WIN && /\.(bat|cmd)$/i.test(npm) && !shim) {
+    throw new Error("Refusing to spawn npm shim with unsafe arguments");
+  }
   await new Promise((resolve, reject) => {
-    const child = spawn(npm, ["install", `${PXPIPE_PACKAGE}@latest`, "--no-audit", "--no-fund", "--omit=dev"], {
+    const child = spawn(shim?.file || npm, shim?.args || installArgs, {
       cwd: PXPIPE_DIR,
       stdio: ["ignore", outFd, outFd],
       windowsHide: true,
-      shell: needsShell,
-      env: { ...process.env, PATH: EXTENDED_PATH },
+      ...(shim ? { windowsVerbatimArguments: true } : {}),
+      env: shim?.options.env || installEnv,
     });
     const timer = setTimeout(() => {
       child.kill("SIGKILL");

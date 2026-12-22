@@ -42,9 +42,32 @@ describe("Cursor AgentService codec (cursorProtobuf.js)", () => {
       expect(Buffer.from(parameter.get(1)[0].value).toString()).toBe(key);
       expect(Buffer.from(parameter.get(2)[0].value).toString()).toBe(value);
       expect(Buffer.from(requested.get(1)[0].value).toString()).toBe(model);
-      expect(run.has(3)).toBe(true);
+      // With effort parameters present Cursor rejects the ModelDetails
+      // envelope pair ("Model name is not valid") — it must be dropped.
+      expect(run.has(3)).toBe(false);
     });
   }
+  for (const [model, key] of [
+    ["claude-sonnet-5-5", "reasoning_effort"],
+    ["claude-haiku-5-5", "reasoning_effort"],
+    ["grok-4.7", "reasoning_effort"],
+    ["cursor-grok-4.7", "reasoning_effort"],
+    ["claude-opus-5-5", "effort"],
+    ["gpt-5.6-sol", "reasoning"],
+  ]) {
+    it(`uses parameter id ${key} for ${model}`, () => {
+      const frame = buildAgentRunFrame([{ role: "user", content: "hi" }], model, [], "high");
+      const run = decodeMessage(decodeMessage(frame.subarray(5)).get(1)[0].value);
+      const parameter = decodeMessage(decodeMessage(run.get(9)[0].value).get(3)[0].value);
+      expect(Buffer.from(parameter.get(1)[0].value).toString()).toBe(key);
+      expect(run.has(3)).toBe(false);
+    });
+  }
+  it("keeps ModelDetails envelope when no effort parameter is sent", () => {
+    const frame = buildAgentRunFrame([{ role: "user", content: "hi" }], "composer-2.5", [], null);
+    const run = decodeMessage(decodeMessage(frame.subarray(5)).get(1)[0].value);
+    expect(run.has(3)).toBe(true);
+  });
   for (const effort of [null, "none", ""]) {
     it(`does not invent a RequestedModel parameter for ${String(effort)}`, () => {
       const frame = buildAgentRunFrame([{ role: "user", content: "hi" }], "gpt-5.2", [], effort);

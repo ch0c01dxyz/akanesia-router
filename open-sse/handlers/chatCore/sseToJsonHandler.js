@@ -8,6 +8,7 @@ import { openAICompletionToClaudeMessage, MalformedToolCallArgumentsError, hasMa
 import { PROVIDERS } from "../../config/providers.js";
 import { buildRequestDetail, extractRequestConfig, saveUsageStats, formatDoneLine } from "./requestDetail.js";
 import { ROLE, RESPONSES_ITEM } from "../../translator/schema/index.js";
+import { classifyStreamErrorFrame } from "../../utils/streamHelpers.js";
 
 // Responses-API providers (e.g. codex) may emit SSE without content-type + use Responses output shape
 const isResponsesProvider = (p) => PROVIDERS[p]?.format === FORMATS.OPENAI_RESPONSES;
@@ -123,8 +124,14 @@ export function parseSSEToOpenAIResponse(rawSSE, fallbackModel) {
     if (!payload || payload === "[DONE]") continue;
     try {
       const chunk = JSON.parse(payload);
+      // Frame error choice-less (gateway 429/5xx di HTTP 200) sama
+      // gagalnya dengan frame ber-kunci error.
       if (chunk?.error) streamError = chunk.error;
-      else chunks.push(chunk);
+      else {
+        const frameError = classifyStreamErrorFrame(chunk);
+        if (frameError) streamError = frameError;
+        else chunks.push(chunk);
+      }
     } catch { /* ignore malformed lines */ }
   }
 

@@ -3,6 +3,9 @@
 // Model map: hy3-g → HunyuanDefault, hunyuan-default → HunyuanDefault, hunyuan-3d → Hunyuan3D.
 export default {
   id: "tencent-aistudio-web",
+  // Endpoint chat membalas 405 HTML (OmniRoute 9351d4e00a, belum direproduksi
+  // lokal): disembunyikan dari grid, koneksi tersimpan user tidak dihapus.
+  hidden: true,
   alias: "tasw",
   category: "free",
   authType: "cookie",

@@ -10,6 +10,7 @@ import {
 } from "../config/runtimeConfig.js";
 import { ensureClaudeCliVersion, applyClaudeCliVersion } from "./claudeCliVersion.js";
 import { dbg } from "./debugLog.js";
+import { redactUrl } from "../../src/lib/requestReplayBuffer.js";
 
 const proxyDispatchers = new Map();
 const directDispatchers = new Map();
@@ -17,6 +18,55 @@ const directDispatchers = new Map();
 export function resetDirectDispatchersForTests() {
   directDispatchers.clear();
   proxyDispatchers.clear();
+  proxyFailureStreaks.clear();
+}
+
+// Dispatcher proxy ter-cache bisa beracun (tunnel mati diam-diam): setelah
+// kegagalan transport berulang, evict+close agar request berikut membuat
+// dispatcher segar, bukan menabrak tunnel yang sama terus.
+const PROXY_EVICT_THRESHOLD = 3;
+const PROXY_FAILURE_WINDOW_MS = 60_000;
+const proxyFailureStreaks = new Map();
+
+export function recordProxyTransportSuccess(proxyUrl) {
+  const normalized = normalizeProxyUrl(proxyUrl);
+  if (normalized) proxyFailureStreaks.delete(normalized);
+}
+
+/** Catat kegagalan transport proxy; true bila dispatcher di-evict. */
+export function recordProxyTransportFailure(proxyUrl, now = Date.now()) {
+  const normalized = normalizeProxyUrl(proxyUrl);
+  if (!normalized) return false;
+  const recent = (proxyFailureStreaks.get(normalized) || [])
+    .filter((ts) => now - ts <= PROXY_FAILURE_WINDOW_MS);
+  recent.push(now);
+  if (recent.length < PROXY_EVICT_THRESHOLD) {
+    proxyFailureStreaks.set(normalized, recent);
+    return false;
+  }
+  proxyFailureStreaks.delete(normalized);
+  for (const [key, dispatcher] of [...proxyDispatchers.entries()]) {
+    if (key.startsWith(`${normalized}::`)) {
+      proxyDispatchers.delete(key);
+      // close() undici graceful: request yang masih memakai dispatcher
+      // ini selesai dulu. Kegagalan close tidak boleh mengganggu.
+      try { dispatcher?.close?.()?.catch?.(() => {}); } catch { /* abaikan */ }
+    }
+  }
+  return true;
+}
+
+const TRANSPORT_FAILURE_CODES = new Set([
+  "ECONNRESET", "ETIMEDOUT", "EPIPE", "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT",
+]);
+
+function isProxyTransportFailure(error) {
+  if (!error || error.name === "AbortError") return false;
+  const code = error?.cause?.code || error?.code || "";
+  if (TRANSPORT_FAILURE_CODES.has(code)) return true;
+  const msg = `${error?.message || ""} ${error?.cause?.message || ""}`.toLowerCase();
+  return msg.includes("socket hang up") || msg.includes("other side closed");
 }
 
 export function isStaleSocketError(error) {
@@ -231,6 +281,9 @@ async function getOrCreateDirectAgent(key, insecure, keepAliveTimeout, keepAlive
   evictOldest(directDispatchers);
   const agent = new Agent({
     connect: buildConnectOptions(insecure),
+    // undici default membatasi header respons 16 KB; upstream dengan
+    // set-cookie raksasa (~30 KB) gagal UND_ERR_HEADERS_OVERFLOW.
+    maxHeaderSize: 128 * 1024,
     keepAliveTimeout,
     keepAliveMaxTimeout,
   });
@@ -298,6 +351,7 @@ async function getDispatcher(proxyUrl, insecure = false, forceFreshSocket = fals
     const { ProxyAgent } = await import("undici");
     const dispatcher = new ProxyAgent({
       uri: normalized,
+      maxHeaderSize: 128 * 1024,
       connect: EYEBALLS_CONNECT,
       requestTls: { ecdhCurve: TLS_ECDH_CURVE, ...(insecure ? { rejectUnauthorized: false } : {}) },
       keepAliveTimeout,
@@ -327,20 +381,24 @@ async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = f
     // Protocol adapters may need Node's HTTP/1 transport on the direct path.
     // Keep proxy/no-proxy resolution and strict-proxy enforcement here.
     if (!proxyUrl && options.directFetch) return await options.directFetch(url, options);
-    const dispatcher = attachDispatcher(proxyUrl)
+    // Dispatcher dari pemanggil (mis. guarded lookup anti-rebinding
+    // fetchPublic) dihormati pada jalur direct: menggantinya dengan agent
+    // biasa akan membuka lagi celah yang sedang ditutup pemanggil.
+    const callerDispatcher = !proxyUrl && !forceFreshSocket ? options.dispatcher : undefined;
+    const dispatcher = callerDispatcher || (attachDispatcher(proxyUrl)
       ? await getDispatcher(proxyUrl, false, forceFreshSocket)
-      : undefined;
+      : undefined);
     return await rawFetch(url, withDispatcher(options, dispatcher));
   } catch (err) {
     const isStrictSsl = options.strictTls === true || process.env.STRICT_SSL === "true" || process.env.STRICT_SSL === "1";
-    if (!isStrictSsl && isTlsCertError(err)) {
+    if (!isStrictSsl && !options.dispatcher && isTlsCertError(err)) {
       // Body stream yang sudah terkunci tidak bisa di-retry — lempar error asli.
       if (!isBodyReplaySafe(options.body)) {
         throw err;
       }
       // ponytail: fallback agent insecure in-memory untuk sertifikat MITM
       // korporat/antivirus yang self-signed
-      console.warn(`[ProxyFetch] TLS cert verification failed (${err.cause?.code || err.code}), retrying with insecure TLS: ${url}`);
+      console.warn(`[ProxyFetch] TLS cert verification failed (${err.cause?.code || err.code}), retrying with insecure TLS: ${redactUrl(String(url))}`);
       const insecureDispatcher = attachDispatcher(proxyUrl)
         ? await getDispatcher(proxyUrl, true, forceFreshSocket)
         : undefined;
@@ -353,13 +411,14 @@ async function fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket = f
     // (FETCH_FRESH_RETRY=off) tetap dipertahankan.
     if (
       !forceFreshSocket
+      && !options.dispatcher
       && !options.directFetch
       && !options.signal?.aborted
       && isBodyReplaySafe(options.body)
       && isFreshSocketReplayEnabled()
       && isStaleSocketError(err)
     ) {
-      dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying on fresh socket: ${url}`);
+      dbg("FETCH", `stale keep-alive socket (${err.cause?.code || err.code || err.message}), retrying on fresh socket: ${redactUrl(String(url))}`);
       return await fetchWithTlsFallback(url, options, proxyUrl, true);
     }
     throw err;
@@ -405,6 +464,7 @@ async function getBypassAgent() {
   try {
     const { Agent } = await import("undici");
     bypassAgent = new Agent({
+      maxHeaderSize: 128 * 1024,
       // lookup kustom → koneksi ke IP hasil Google DNS, tapi TLS tetap
       // memverifikasi sertifikat terhadap hostname asli (SNI otomatis).
       connect: { lookup: bypassLookup },
@@ -564,7 +624,7 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
   // sana tapi masalah pool tetap tercatat.
   const proxyConfigError = normalizeString(proxyOptions?.proxyConfigError);
   if (proxyConfigError) {
-    console.error(`[ProxyFetch] ${proxyConfigError} | target=${targetUrl}`);
+    console.error(`[ProxyFetch] ${proxyConfigError} | target=${redactUrl(targetUrl)}`);
     if (!proxyUrl) {
       throw Object.assign(new Error(`[ProxyFetch] ${proxyConfigError}`), { code: "ERR_PROXY_CONFIG" });
     }
@@ -618,8 +678,13 @@ export async function proxyAwareFetch(url, options = {}, proxyOptions = null) {
 
   if (proxyUrl) {
     try {
-      return await fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket);
+      const response = await fetchWithTlsFallback(url, options, proxyUrl, forceFreshSocket);
+      recordProxyTransportSuccess(proxyUrl);
+      return response;
     } catch (proxyError) {
+      if (!options.signal?.aborted && isProxyTransportFailure(proxyError)) {
+        recordProxyTransportFailure(proxyUrl);
+      }
       // If strictProxy is enabled, fail hard instead of falling back to direct
       if (proxyOptions?.strictProxy === true) {
         throw new Error(`[ProxyFetch] Proxy required but failed (strictProxy=true): ${proxyError.message}`);

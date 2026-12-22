@@ -6,7 +6,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { getProviderIconSrc, markProviderIconMissing } from "@/shared/utils/providerIcon";
 import { Card, Button, Badge, Input, Modal, CardSkeleton, OAuthModal, KiroOAuthWrapper, CursorAuthModal, ZedAuthModal, XiaomiMimoAuthModal, IFlowCookieModal, GitLabAuthModal, Select, EditConnectionModal, NoAuthProxyCard, ConfirmModal } from "@/shared/components";
-import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS } from "@/shared/constants/providers";
+import { OAUTH_PROVIDERS, APIKEY_PROVIDERS, FREE_PROVIDERS, FREE_TIER_PROVIDERS, WEB_COOKIE_PROVIDERS, getProviderAlias, isOpenAICompatibleProvider, isAnthropicCompatibleProvider, AI_PROVIDERS, MEDIA_PROVIDER_KINDS } from "@/shared/constants/providers";
 import { getModelsByProviderId, getModelKind } from "@/shared/constants/models";
 import { getThinkingLevels } from "open-sse/providers/thinkingLevels.js";
 import { useCopyToClipboard } from "@/shared/hooks/useCopyToClipboard";
@@ -19,6 +19,7 @@ import { comboNamesForModel } from "../utils";
 import PassthroughModelsSection from "./PassthroughModelsSection";
 import CompatibleModelsSection from "./CompatibleModelsSection";
 import PlaygroundSection from "./PlaygroundSection";
+import { resolvePlaygroundKinds } from "./playgroundUtils";
 import ConnectionRow from "./ConnectionRow";
 import AddApiKeyModal from "./AddApiKeyModal";
 import EditCompatibleNodeModal from "./EditCompatibleNodeModal";
@@ -2278,16 +2279,48 @@ export default function ProviderDetailPage() {
         {renderModelsSection()}
       </Card>
 
-      {/* Playground — test chat with this provider's models */}
-      <PlaygroundSection
-        providerId={providerId}
-        providerAlias={providerStorageAlias}
-        models={models}
-        customModels={customModels}
-        disabledModelIds={disabledModelIds}
-        connections={connections}
-        noAuth={providerId === "opencode"}
-      />
+      {/* Playground — provider media-only diarahkan ke playground media,
+          bukan test chat (key media ke endpoint chat = 401 + expired). */}
+      {(() => {
+        const { showChat, mediaKinds } = resolvePlaygroundKinds(AI_PROVIDERS[providerId]?.serviceKinds);
+        if (showChat) {
+          return (
+            <PlaygroundSection
+              providerId={providerId}
+              providerAlias={providerStorageAlias}
+              models={models}
+              customModels={customModels}
+              disabledModelIds={disabledModelIds}
+              connections={connections}
+              noAuth={providerId === "opencode"}
+            />
+          );
+        }
+        const kindLinks = mediaKinds
+          .map((kind) => MEDIA_PROVIDER_KINDS.find((k) => k.id === kind))
+          .filter(Boolean);
+        if (kindLinks.length === 0) return null;
+        return (
+          <Card>
+            <h2 className="text-lg font-semibold mb-2">{translate("Playground")}</h2>
+            <p className="text-sm text-text-muted mb-3">
+              Provider ini khusus media. Uji lewat playground media:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {kindLinks.map((kind) => (
+                <Link
+                  key={kind.id}
+                  href={`/dashboard/media-providers/${kind.id}/${providerId}`}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-primary/10 px-3 py-1.5 text-sm font-medium text-primary hover:bg-primary/20 transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[16px]">{kind.icon}</span>
+                  {kind.label}
+                </Link>
+              ))}
+            </div>
+          </Card>
+        );
+      })()}
 
       {bulkActionModal}
 

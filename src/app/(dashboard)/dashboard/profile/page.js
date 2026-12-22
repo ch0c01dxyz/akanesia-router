@@ -1598,7 +1598,7 @@ export default function ProfilePage() {
                     onChange={(e) => setProxyForm((prev) => ({ ...prev, outboundProxyUrl: e.target.value }))}
                     disabled={loading || proxyLoading}
                   />
-                  <p className="text-xs sm:text-sm text-text-muted">Leave empty to inherit existing env proxy (if any).</p>
+                  <p className="text-xs sm:text-sm text-text-muted">Leave empty to inherit existing env proxy (if any). Stored credentials are shown as *** — leave them as-is to keep them, or type a new URL to replace them.</p>
                 </div>
 
                 <div className="flex flex-col gap-2 pt-2 border-t border-border/50">

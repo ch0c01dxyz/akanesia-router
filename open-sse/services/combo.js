@@ -7,6 +7,7 @@ import { unavailableResponse } from "../utils/error.js";
 import { getCapabilitiesForModel } from "../providers/capabilities.js";
 import { extractTextContent } from "../translator/formats/gemini.js";
 import { QUOTA_DEFAULTS, clampQuotaMaxFallbacks } from "../config/quotaErrorClasses.js";
+import { clampTimerMs } from "../config/runtimeConfig.js";
 import {
   getStickyComboModel,
   setStickyComboModel,
@@ -460,6 +461,9 @@ export async function handleComboChat({
   const fallbackLimit = clampQuotaMaxFallbacks(maxFallbacks);
   const attemptedModels = new Set();
   let fallbacksUsed = 0;
+  // Diagnostik target yang di-skip sebelum dispatch (duplikat / batas
+  // fallback): tanpa ini kegagalan akhir tidak menyebut sisa pool.
+  const skippedTargets = [];
 
   for (let i = 0; i < rotatedModels.length; i++) {
     const modelStr = rotatedModels[i];
@@ -467,6 +471,7 @@ export async function handleComboChat({
     // Lewati model yang sudah dicoba dalam request ini.
     if (attemptedModels.has(modelStr)) {
       log.debug("COMBO", `Skip model ${modelStr}: sudah dicoba dalam request ini`);
+      skippedTargets.push({ model: modelStr, reason: "sudah dicoba" });
       continue;
     }
     attemptedModels.add(modelStr);
@@ -474,6 +479,9 @@ export async function handleComboChat({
     // Batas kedalaman fallback tercapai → hentikan seperti "semua gagal".
     if (fallbacksUsed > fallbackLimit) {
       log.warn("COMBO", `Batas fallback tercapai (${fallbackLimit}) — hentikan loop`);
+      for (const rest of rotatedModels.slice(i)) {
+        if (!attemptedModels.has(rest)) skippedTargets.push({ model: rest, reason: "batas fallback" });
+      }
       break;
     }
 
@@ -580,7 +588,10 @@ export async function handleComboChat({
   // or have no active credentials. 503 is more accurate and retryable by clients.
   const allDisabled = lastError && lastError.toLowerCase().includes("no credentials");
   const status = allDisabled ? 503 : (lastStatus || 503);
-  const msg = lastError || "All combo models unavailable";
+  const skippedNote = skippedTargets.length > 0
+    ? ` | skipped: ${skippedTargets.slice(0, 10).map((t) => `${t.model} (${t.reason})`).join(", ")}`
+    : "";
+  const msg = `${lastError || "All combo models unavailable"}${skippedNote}`;
 
   if (earliestRetryAfter) {
     const retryHuman = formatRetryAfter(earliestRetryAfter);
@@ -692,7 +703,7 @@ const FUSION_DEFAULTS = {
 // Resolve a Response (or {__error}) within ms; the loser keeps running but is ignored.
 function withTimeout(promise, ms) {
   return new Promise((resolve) => {
-    const t = setTimeout(() => resolve({ __timeout: true }), ms);
+    const t = setTimeout(() => resolve({ __timeout: true }), clampTimerMs(ms));
     Promise.resolve(promise)
       .then((v) => { clearTimeout(t); resolve(v); })
       .catch((e) => { clearTimeout(t); resolve({ __error: e }); });
@@ -720,7 +731,7 @@ function collectPanel(calls, { minPanel, stragglerGraceMs, panelHardTimeoutMs })
       if (graceTimer) clearTimeout(graceTimer);
       resolve(out);
     };
-    const hardTimer = setTimeout(finish, panelHardTimeoutMs);
+    const hardTimer = setTimeout(finish, clampTimerMs(panelHardTimeoutMs));
     calls.forEach((p, i) => {
       Promise.resolve(p)
         .then((v) => { out[i] = v; })
@@ -729,7 +740,7 @@ function collectPanel(calls, { minPanel, stragglerGraceMs, panelHardTimeoutMs })
           settled++;
           if (out[i] && out[i].ok) ok++;
           if (settled === calls.length) return finish();
-          if (ok >= minPanel && !graceTimer) graceTimer = setTimeout(finish, stragglerGraceMs);
+          if (ok >= minPanel && !graceTimer) graceTimer = setTimeout(finish, clampTimerMs(stragglerGraceMs));
         });
     });
   });

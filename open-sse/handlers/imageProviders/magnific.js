@@ -28,14 +28,15 @@ export default {
     if (body.image) req.image_url = body.image;
     return req;
   },
-  async parseResponse(response, { headers }) {
+  async parseResponse(response, { headers, signal }) {
     const submitted = await response.json();
     const taskId = submitted?.data?.task_id || submitted?.task_id;
     if (!taskId) throw new Error("Magnific: no task_id in submit response");
     const deadline = Date.now() + POLL_TIMEOUT_MS;
     while (Date.now() < deadline) {
-      await sleep(POLL_INTERVAL_MS);
-      const r = await fetch(`${BASE_URL}/${taskId}`, { headers });
+      // Klien disconnect -> berhenti polling upstream, jangan bakar kuota.
+      await sleep(POLL_INTERVAL_MS, signal);
+      const r = await fetch(`${BASE_URL}/${taskId}`, { headers, signal });
       if (!r.ok) throw new Error(`Magnific status ${r.status}`);
       const s = await r.json();
       const data = s?.data || s;

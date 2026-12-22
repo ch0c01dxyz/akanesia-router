@@ -64,6 +64,38 @@ export function isExecutablePath(p) {
   }
 }
 
+
+// .bat/.cmd shim Windows: spawn(path, args, { shell: true }) TIDAK meng-quote
+// path untuk cmd.exe, jadi shim di direktori berspasi (C:\Users\First Last\...)
+// terpotong di spasi dan healthcheck gagal. Path shim dilewatkan lewat
+// environment dan dibaca cmd.exe dengan delayed expansion (/v:on), yang
+// berjalan sesudah command line di-parse — path tidak pernah menjadi bagian
+// command line ter-parse (pola Omni dc68cd7c3f). Argumen harus flag tetap
+// tanpa spasi/metachar cmd; selain itu kembalikan null (jangan jalankan).
+export const WINDOWS_SHIM_ENV_VAR = "AKANESIA_CLI_SHIM";
+
+export function buildWindowsShimSpawn(bin, args = [], env) {
+  if (!args.every((a) => typeof a === "string" && !/[\s&|<>^%!"']/.test(a))) return null;
+  return {
+    file: env?.ComSpec || process.env.ComSpec || "cmd.exe",
+    args: [
+      "/d",
+      "/s",
+      "/v:on",
+      "/c",
+      `""!${WINDOWS_SHIM_ENV_VAR}!"${args.map((a) => ` ${a}`).join("")}"`,
+    ],
+    options: {
+      windowsVerbatimArguments: true,
+      env: { ...(env || process.env), [WINDOWS_SHIM_ENV_VAR]: bin },
+    },
+  };
+}
+
+function shimSpawnOrNull(bin, args) {
+  return IS_WINDOWS && /\.(bat|cmd)$/i.test(bin) ? buildWindowsShimSpawn(bin, args) : null;
+}
+
 // Jalankan `bin` dengan `args` TANPA shell; true bila exit code 0.
 // Tanpa shell, Windows tidak pernah konsultasi asosiasi file, sehingga file
 // yang tidak bisa dijalankan gagal diam-diam (throw → false) alih-alih
@@ -74,12 +106,13 @@ export function isExecutablePath(p) {
 export function probeRun(bin, args = [], timeoutMs = 8000) {
   if (!isExecutablePath(bin)) return false;
   try {
-    const needsShell = IS_WINDOWS && /\.(bat|cmd)$/i.test(bin);
-    execFileSync(bin, args, {
+    const shim = shimSpawnOrNull(bin, args);
+    if (IS_WINDOWS && /\.(bat|cmd)$/i.test(bin) && !shim) return false;
+    execFileSync(shim?.file || bin, shim?.args || args, {
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
       timeout: timeoutMs,
-      shell: needsShell,
+      ...(shim?.options || {}),
     });
     return true;
   } catch {
@@ -139,12 +172,13 @@ export async function execFileOutputAsync(file, args = [], timeoutMs = 8000, ext
 export async function probeRunAsync(bin, args = [], timeoutMs = 8000) {
   if (!isExecutablePath(bin)) return false;
   try {
-    const needsShell = IS_WINDOWS && /\.(bat|cmd)$/i.test(bin);
-    await execFileAsync(bin, args, {
+    const shim = shimSpawnOrNull(bin, args);
+    if (IS_WINDOWS && /\.(bat|cmd)$/i.test(bin) && !shim) return false;
+    await execFileAsync(shim?.file || bin, shim?.args || args, {
       stdio: ["ignore", "pipe", "ignore"],
       windowsHide: true,
       timeout: timeoutMs,
-      shell: needsShell,
+      ...(shim?.options || {}),
     });
     return true;
   } catch {

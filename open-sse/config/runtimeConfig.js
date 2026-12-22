@@ -33,12 +33,22 @@ export const MEMORY_CONFIG = {
   proxyDispatchersMaxSize: 20,
 };
 
+// setTimeout di atas 2^31-1 ms meluap jadi ~1 ms di Node — timeout raksasa
+// dari env/konfigurasi tidak boleh meledak seketika.
+export const MAX_TIMER_TIMEOUT_MS = 2_147_483_647;
+
+export function clampTimerMs(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return n;
+  return Math.min(n, MAX_TIMER_TIMEOUT_MS);
+}
+
 // Parse a positive integer env override, falling back to a default.
 function envMs(name, def) {
   const raw = process.env[name];
   if (raw == null || raw === "") return def;
   const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : def;
+  return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_TIMER_TIMEOUT_MS) : def;
 }
 
 // Budget for obtaining upstream headers across account fallbacks, not active generation.

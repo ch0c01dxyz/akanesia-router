@@ -74,9 +74,9 @@ export default {
     { id: "claude-opus-4-8", name: "Claude Opus 4.8" },
     { id: "claude-opus-4-7", name: "Claude Opus 4.7" },
     { id: "claude-opus-4-6", name: "Claude Opus 4.6" },
-    { id: "claude-opus-4-5-20251101", name: "Claude Opus 4.5" },
+    // claude-opus-4-5-20251101 retired (API 404, OmniRoute 369e517ae5).
     { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6" },
-    { id: "claude-sonnet-4-5-20250929", name: "Claude Sonnet 4.5" },
+    // claude-sonnet-4-5-20250929 retired (API 404, OmniRoute 369e517ae5).
 
     { id: "claude-fable-5-1", name: "Claude Fable 5.1" },
     { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },

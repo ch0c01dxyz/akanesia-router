@@ -4,7 +4,7 @@ import { PROVIDERS } from "../config/providers.js";
 import { liftReasoningAliases } from "../translator/concerns/reasoning.js";
 import { appendRequestLog } from "@/lib/usageDb.js";
 import { extractUsage, mergeUsage, hasValidUsage, estimateUsage, logUsage, addBufferToUsage, filterUsageForFormat, attachTokensPerSecond, COLORS } from "./usageTracking.js";
-import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds } from "./streamHelpers.js";
+import { parseSSELine, hasValuableContent, fixInvalidId, formatSSE, ensureStreamToolCallIds, streamFrameError } from "./streamHelpers.js";
 import { getOpenAIResponsesEventName, isOpenAIResponsesTerminalEvent, formatIncompleteOpenAIResponsesStreamFailure } from "./responsesStreamHelpers.js";
 import { dbg, isDebugEnabled } from "./debugLog.js";
 
@@ -356,6 +356,12 @@ export function createSSEStream(options = {}) {
             try {
               const parsed = JSON.parse(trimmed.slice(5).trim());
 
+              // Frame error choice-less di tengah stream (gateway 429/5xx
+              // di HTTP 200): gagalkan stream, jangan telan jadi sukses
+              // terpotong. Terminal error bytes dibuat streamHandler.
+              const frameError = streamFrameError(parsed);
+              if (frameError) throw frameError;
+
               const idFixed = fixInvalidId(parsed);
 
               // A fragment that opens a new tool-call index without an id
@@ -469,7 +475,8 @@ export function createSSEStream(options = {}) {
                 output = `data: ${JSON.stringify(parsed)}\n`;
                 injectedUsage = true;
               }
-            } catch {
+            } catch (err) {
+              if (err?.code === "upstream_stream_error") throw err;
               // Skip non-JSON data lines silently — don't forward garbage to clients.
               // Upstream providers sometimes return plain-text errors (HTML, rate-limit
               // messages) in the SSE stream that would break downstream JSON decoders.
@@ -497,6 +504,13 @@ export function createSSEStream(options = {}) {
 
         const parsed = parseSSELine(trimmed, targetFormat);
         if (!parsed) continue;
+
+        // Frame error choice-less: gagalkan stream terjemahan (Responses
+        // punya terminal response.failed sendiri, jangan diganggu).
+        if (targetFormat !== FORMATS.OPENAI_RESPONSES) {
+          const frameError = streamFrameError(parsed);
+          if (frameError) throw frameError;
+        }
 
         // Responses API same-format passthrough: preserve event framing + track terminal state
         const isOpenAIResponsesStream = targetFormat === FORMATS.OPENAI_RESPONSES;

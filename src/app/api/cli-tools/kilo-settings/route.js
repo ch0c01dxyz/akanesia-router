@@ -11,6 +11,11 @@ const execAsync = promisify(exec);
 
 const getDataDir = () => path.join(os.homedir(), ".local", "share", "kilo");
 const getAuthPath = () => path.join(getDataDir(), "auth.json");
+// Kilo membangun daftar provider dari kilo.jsonc (bukan auth.json) — pola
+// sama dengan opencode-settings lokal: provider["9router"] @ai-sdk/openai-compatible.
+const getConfigDir = () => path.join(os.homedir(), ".config", "kilo");
+const getConfigPath = () => path.join(getConfigDir(), "kilo.jsonc");
+const PROVIDER_ID = "9router";
 const getVscodeSettingsPath = () => path.join(os.homedir(), ".config", "Code", "User", "settings.json");
 
 const checkInstalled = async () => {
@@ -44,12 +49,32 @@ const readJson = async (filePath) => {
   }
 };
 
-const has9RouterConfig = (auth) => {
-  if (!auth) return false;
-  const entry = auth["openai-compatible"] || auth["9router"];
-  if (!entry) return false;
-  const baseUrl = entry.baseUrl || entry.baseURL || "";
-  return baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1") || baseUrl.includes("9router");
+const has9RouterConfig = (config) => {
+  const baseURL = config?.provider?.[PROVIDER_ID]?.options?.baseURL;
+  return typeof baseURL === "string" && baseURL.length > 0;
+};
+
+// Baca kilo.jsonc yang sudah ada. File ada tapi tidak ter-parse (komentar
+// JSONC dsb.) -> { unparsable: true } agar POST menolak 409 dan tidak
+// menimpa konfigurasi user; file belum ada -> { config: {} }.
+const readKiloConfig = async () => {
+  let content;
+  try {
+    content = await fs.readFile(getConfigPath(), "utf-8");
+  } catch {
+    return { config: {} };
+  }
+  const stripped = content.replace(/,(\s*[}\]])/g, "$1");
+  try {
+    const parsed = JSON.parse(stripped);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { unparsable: true };
+    if (parsed.provider !== undefined && (typeof parsed.provider !== "object" || Array.isArray(parsed.provider))) {
+      return { unparsable: true };
+    }
+    return { config: parsed };
+  } catch {
+    return { unparsable: true };
+  }
 };
 
 export async function GET() {
@@ -59,11 +84,13 @@ export async function GET() {
       return NextResponse.json({ installed: false, settings: null, message: "Kilo Code CLI is not installed" });
     }
     const auth = await readJson(getAuthPath());
+    const { config } = await readKiloConfig();
     return NextResponse.json({
       installed: true,
       settings: { auth: auth ? Object.keys(auth) : [] },
-      has9Router: has9RouterConfig(auth),
+      has9Router: has9RouterConfig(config),
       authPath: getAuthPath(),
+      configPath: getConfigPath(),
     });
   } catch (error) {
     console.log("Error checking kilo settings:", error);
@@ -78,17 +105,40 @@ export async function POST(request) {
       return NextResponse.json({ error: "baseUrl, apiKey and model are required" }, { status: 400 });
     }
 
-    await fs.mkdir(getDataDir(), { recursive: true });
-
     const normalizedBaseUrl = baseUrl.endsWith("/v1") ? baseUrl : `${baseUrl}/v1`;
 
-    const auth = (await readJson(getAuthPath())) || {};
-    auth["openai-compatible"] = {
-      type: "api-key",
-      apiKey,
-      baseUrl: normalizedBaseUrl,
-      model,
+    // Provider ditulis ke kilo.jsonc; file tak ter-parse ditolak sebelum
+    // apa pun ditulis agar konfigurasi user tidak tertimpa.
+    const { config, unparsable } = await readKiloConfig();
+    if (unparsable) {
+      return NextResponse.json(
+        { error: "kilo.jsonc exists but could not be parsed; refusing to overwrite it" },
+        { status: 409 }
+      );
+    }
+    const existingProvider = config.provider?.[PROVIDER_ID] || {};
+    config.provider = {
+      ...(config.provider || {}),
+      [PROVIDER_ID]: {
+        ...existingProvider,
+        npm: "@ai-sdk/openai-compatible",
+        name: "9Router",
+        options: { ...(existingProvider.options || {}), baseURL: normalizedBaseUrl },
+        models: {
+          ...(existingProvider.models || {}),
+          [model]: existingProvider.models?.[model] || { name: model },
+        },
+      },
     };
+    await fs.mkdir(getConfigDir(), { recursive: true });
+    await fs.writeFile(getConfigPath(), JSON.stringify(config, null, 2));
+
+    // Kredensial: entri type "api" yang dibaca Kilo, terikat provider id.
+    // Entri lama type "api-key" tidak di-decode Kilo — diganti.
+    await fs.mkdir(getDataDir(), { recursive: true });
+    const auth = (await readJson(getAuthPath())) || {};
+    if (auth["openai-compatible"]?.type === "api-key") delete auth["openai-compatible"];
+    auth[PROVIDER_ID] = { type: "api", key: apiKey };
     await fs.writeFile(getAuthPath(), JSON.stringify(auth, null, 2));
 
     // Best-effort: update VS Code extension settings
@@ -99,7 +149,7 @@ export async function POST(request) {
       await fs.writeFile(getVscodeSettingsPath(), JSON.stringify(vscode, null, 2));
     } catch { /* VS Code settings not writable */ }
 
-    return NextResponse.json({ success: true, message: "Kilo Code settings applied successfully!", authPath: getAuthPath() });
+    return NextResponse.json({ success: true, message: "Kilo Code settings applied successfully!", authPath: getAuthPath(), configPath: getConfigPath() });
   } catch (error) {
     console.log("Error updating kilo settings:", error);
     return NextResponse.json({ error: "Failed to update kilo settings" }, { status: 500 });
@@ -108,6 +158,13 @@ export async function POST(request) {
 
 export async function DELETE() {
   try {
+    // Cabut provider dari kilo.jsonc (file tak ter-parse dibiarkan apa adanya).
+    const { config, unparsable } = await readKiloConfig();
+    if (!unparsable && config.provider?.[PROVIDER_ID]) {
+      delete config.provider[PROVIDER_ID];
+      await fs.writeFile(getConfigPath(), JSON.stringify(config, null, 2));
+    }
+
     const auth = await readJson(getAuthPath());
     if (!auth) {
       return NextResponse.json({ success: true, message: "No settings file to reset" });

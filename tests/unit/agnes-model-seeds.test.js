@@ -7,9 +7,8 @@ import agnes from "../../open-sse/providers/registry/agnes.js";
 // menerima id apapun yang dimiliki akun.
 
 describe("agnes registry model seeds", () => {
-  it("mendeklarasikan empat model 2.5/3.0", () => {
+  it("mendeklarasikan tiga model (agnes-2.5-flash retired)", () => {
     expect(agnes.models.map((m) => m.id)).toEqual([
-      "agnes-2.5-flash",
       "agnes-2.5-pro",
       "agnes-2.5-pro-beta",
       "agnes-3.0-flash",

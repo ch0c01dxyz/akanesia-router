@@ -68,6 +68,71 @@ export function hasValuableContent(chunk, format) {
   return true; // Other formats: keep all chunks
 }
 
+function streamErrorText(value) {
+  if (value == null) return undefined;
+  if (Array.isArray(value)) {
+    const joined = value.map(streamErrorText).filter(Boolean).join("; ");
+    return joined || undefined;
+  }
+  if (typeof value === "object") {
+    return streamErrorText(value.msg ?? value.message) ?? undefined;
+  }
+  return String(value).trim() || undefined;
+}
+
+function streamErrorStatus(...values) {
+  for (const value of values) {
+    const n = typeof value === "number" ? value : typeof value === "string" && /^\d{3}$/.test(value.trim()) ? Number(value) : NaN;
+    if (Number.isInteger(n) && n >= 400 && n <= 599) return n;
+  }
+  return undefined;
+}
+
+/**
+ * Frame error di tengah stream HTTP 200: kunci `error` tanpa choices, atau
+ * choice-less ala gateway (Azure APIM `{"statusCode":429,...}`, FastAPI
+ * `{"detail":...}`, object/type "error"). Tanpa ini frame tertelan dan turn
+ * berakhir sebagai sukses terpotong/[DONE] bersih. Frame informasional
+ * (`{"message":"processing"}`) dan chunk ber-choices bukan error.
+ * @returns {{message: string, status: number}|null}
+ */
+export function classifyStreamErrorFrame(frame) {
+  if (!frame || typeof frame !== "object" || Array.isArray(frame)) return null;
+  const hasChoices = Array.isArray(frame.choices) && frame.choices.length > 0;
+  if (hasChoices) return null;
+
+  if (frame.error != null) {
+    const err = frame.error;
+    const message = streamErrorText(typeof err === "object" ? err.message ?? err : err)
+      || "Upstream stream error";
+    const status = streamErrorStatus(
+      typeof err === "object" ? err.status ?? err.statusCode ?? err.code : undefined,
+      frame.status, frame.statusCode,
+    ) ?? 502;
+    return { message, status };
+  }
+
+  if ("choices" in frame) return null;
+  const status = streamErrorStatus(frame.status, frame.statusCode, frame.code);
+  const hasDetail = frame.detail != null;
+  if (status == null && !hasDetail && frame.object !== "error" && frame.type !== "error") {
+    return null;
+  }
+  const message = streamErrorText(frame.message) ?? streamErrorText(frame.detail)
+    ?? (status ? `Gateway returned status ${status} mid-stream` : "Unknown server error");
+  return { message, status: status ?? 502 };
+}
+
+/** Error stream berstatus untuk dilempar dari transform stream. */
+export function streamFrameError(frame) {
+  const classified = classifyStreamErrorFrame(frame);
+  if (!classified) return null;
+  const error = new Error(classified.message);
+  error.status = classified.status;
+  error.code = "upstream_stream_error";
+  return error;
+}
+
 // Ensure every streamed tool_call carries an id (upstream #4992).
 //
 // OpenAI's streaming contract: id + function.name arrive on the FIRST

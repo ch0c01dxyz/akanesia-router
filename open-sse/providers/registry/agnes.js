@@ -29,7 +29,8 @@ export default {
   // jadi id ini set awal kurasi bukan dump terverifikasi —
   // passthroughModels di bawah tetap menerima id apapun yang dimiliki akun.
   models: [
-    { id: "agnes-2.5-flash", name: "Agnes 2.5 Flash" },
+    // agnes-2.5-flash retired (OmniRoute 7aea8a9e27); agnes-2.5-pro/-beta
+    // statusnya UNKNOWN, dipertahankan sampai katalog live membuktikan.
     { id: "agnes-2.5-pro", name: "Agnes 2.5 Pro" },
     { id: "agnes-2.5-pro-beta", name: "Agnes 2.5 Pro Beta" },
     { id: "agnes-3.0-flash", name: "Agnes 3.0 Flash" },

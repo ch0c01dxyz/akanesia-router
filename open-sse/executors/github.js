@@ -134,7 +134,10 @@ export class GithubExecutor extends BaseExecutor {
 
     // Only use /responses for models that are explicitly known to need it (e.g. gpt codex models)
     // and that the /responses endpoint actually serves (excludes Gemini/Claude, see #1062).
-    if (this.knownCodexModels.has(model) && this.supportsResponsesEndpoint(model)) {
+    // mai-code-* is Responses-only upstream (400 on /chat/completions) — route
+    // it there directly instead of paying one 400 + retry per process.
+    if ((this.knownCodexModels.has(model) || /^mai-code-/i.test(model || ""))
+      && this.supportsResponsesEndpoint(model)) {
       log?.debug("GITHUB", `Using cached /responses route for ${model}`);
       return this.executeWithResponsesEndpoint(options);
     }

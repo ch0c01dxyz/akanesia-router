@@ -1,5 +1,6 @@
 import { FORMATS } from "./formats.js";
-import { ensureToolCallIds, fixMissingToolResponses } from "./concerns/toolCall.js";
+import { ensureToolCallIds, fixMissingToolResponses, dropDuplicateToolResults } from "./concerns/toolCall.js";
+import { repairUnpairedSurrogates } from "../utils/repairUnpairedSurrogates.js";
 import { prepareClaudeRequest, ensureTrailingUserTurn } from "./formats/claude.js";
 import { cloakClaudeTools, decloakStreamChunk } from "../utils/claudeCloaking.js";
 import { restoreToolNames } from "../utils/opencodeFingerprint.js";
@@ -105,6 +106,10 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
 
   // Always ensure tool_calls have id (some providers require it)
   ensureToolCallIds(result);
+
+  // Dua jawaban untuk satu tool call ditolak upstream ketat (400 duplicate
+  // tool_call_id); buang replay-nya sebelum placeholder sisipan dibuat.
+  dropDuplicateToolResults(result);
   
   // Kiro performs stricter source-aware reconciliation after session replay.
   // The generic helper inserts OpenAI `role: tool` messages, which a direct
@@ -201,6 +206,14 @@ export function translateRequest(sourceFormat, targetFormat, model, body, stream
   //     result._toolNameMap = toolNameMap;
   //   }
   // }
+
+  // Translasi bisa menciptakan duplikat baru (mis. function_call_output
+  // ganda dari Responses); dedupe sekali lagi di bentuk akhir. Placeholder
+  // kosong dari fixMissingToolResponses diganti hasil asli terlambat.
+  dropDuplicateToolResults(result);
+
+  // Body Claude: lone surrogate membuat serde_json Anthropic menolak 400.
+  if (targetFormat === FORMATS.CLAUDE) repairUnpairedSurrogates(result);
 
   return result;
 }

@@ -285,6 +285,29 @@ describe("dashboard guard local-only access", () => {
 
     expect(response).toBe(mocks.nextResponse);
   });
+
+  it("rejects spawn-capable route from LAN when requireLogin=false (open mode is not enough)", async () => {
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+
+    for (const path of ["/api/pxpipe/install", "/api/opencode-bridge/update", "/api/cli-tools/claude-settings", "/api/headroom/extras"]) {
+      const response = await proxy(request(path, { host: "192.168.1.50:20127" }));
+      expect(response.status, path).toBe(401);
+    }
+  });
+
+  it("allows spawn-capable route from LAN with a valid JWT, and on loopback in open mode", async () => {
+    mocks.verifyDashboardAuthToken.mockResolvedValue(true);
+    const lan = await proxy(request("/api/pxpipe/install", { host: "192.168.1.50:20127" }));
+    expect(lan).toBe(mocks.nextResponse);
+
+    mocks.verifyDashboardAuthToken.mockResolvedValue(false);
+    mocks.getSettings.mockResolvedValue({ requireLogin: false });
+    const local = await proxy(localRequest("/api/pxpipe/install", {
+      host: "localhost:20127",
+      origin: "http://localhost:20127",
+    }));
+    expect(local).toBe(mocks.nextResponse);
+  });
 });
 
 describe("dashboard guard helpers", () => {

@@ -56,6 +56,7 @@ export default {
     { id: "gpt-4-0125-preview", name: "GPT 4 Turbo", contextLength: 128000, maxOutputTokens: 4096 },
     { id: "kimi-k2.7-code", name: "Kimi K2.7 Code", contextLength: 256000, maxOutputTokens: 32000 },
     { id: "mai-code-1-flash", name: "MAI-Code-1-Flash", contextLength: 256000, maxOutputTokens: 128000, targetFormat: "openai-responses" },
+    { id: "mai-code-2-flash", name: "MAI Code 2 Flash", contextLength: 1050000, maxOutputTokens: 128000, supportsVision: true, targetFormat: "openai-responses" },
     { id: "oswe-vscode-prime", name: "Raptor mini", contextLength: 264000, maxOutputTokens: 64000, targetFormat: "openai-responses" },
     { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", contextLength: 1000000, maxOutputTokens: 128000 },
     { id: "gpt-6.1-terra", name: "GPT-6.1 Terra", maxOutputTokens: 128000, targetFormat: "openai-responses" },
